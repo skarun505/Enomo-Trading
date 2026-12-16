@@ -1,0 +1,53 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import http from 'http';
+import { ForexMarketEngine } from './market/ForexMarketEngine.js';
+import { ForexBrokerEngine } from './engine/ForexBrokerEngine.js';
+import { SupportManager } from './services/SupportManager.js';
+import { securityFirewall } from './security/SecurityFirewall.js';
+import { checkSupabaseHealth, pingSupabaseKeepAlive, startSupabaseKeepAlive } from './db/supabase.js';
+import { createAuthMiddleware, createAuthRoutes } from './routes/authRoutes.js';
+import { createMarketRoutes } from './routes/marketRoutes.js';
+import { createTraderRoutes } from './routes/traderRoutes.js';
+import { createDeskRoutes } from './routes/deskRoutes.js';
+import { createSupportRoutes } from './routes/supportRoutes.js';
+import { attachWebSocketHub } from './ws/wsHub.js';
+
+const PORT = Number(process.env.PORT || 4005);
+const app = express();
+
+app.use(securityFirewall.securityHeaders());
+app.use(cors());
+app.use(express.json());
+
+const market = new ForexMarketEngine();
+const broker = new ForexBrokerEngine(market);
+const support = new SupportManager();
+
+const { requireAuth, requireDeskRole, requireAdminRole } = createAuthMiddleware(broker);
+
+app.get('/api/health', async (_req, res) => {
+  const supabase = await checkSupabaseHealth();
+  res.json({ ok: true, service: 'Enomo Forex Trading API', supabase, timestamp: Date.now() });
+});
+
+app.post('/api/supabase/keepalive', async (_req, res) => {
+  const result = await pingSupabaseKeepAlive();
+  res.json(result);
+});
+
+app.use('/api/auth', createAuthRoutes(broker, securityFirewall.authRateLimiter(), requireAuth));
+app.use('/api/market', createMarketRoutes(market));
+app.use('/api', createTraderRoutes(broker, requireAuth));
+app.use('/api/desk', createDeskRoutes(broker, market, support, requireAuth, requireDeskRole, requireAdminRole));
+app.use('/api/support', createSupportRoutes(support, requireAuth));
+
+const server = http.createServer(app);
+attachWebSocketHub(server, market, broker);
+
+market.start();
+startSupabaseKeepAlive();
+server.listen(PORT, () => {
+  console.log(`[Enomo Forex Backend] Running on http://localhost:${PORT} (WS /ws)`);
+});

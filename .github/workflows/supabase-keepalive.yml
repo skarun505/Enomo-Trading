@@ -1,0 +1,16 @@
+name: Supabase Daily Keep-Alive
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # Runs daily at 09:00 UTC so Supabase free-tier never pauses
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          curl -s -f "${{ secrets.SUPABASE_URL }}/rest/v1/fx_users?select=id&limit=1" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" || true
