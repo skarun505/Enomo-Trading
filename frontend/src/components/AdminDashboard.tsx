@@ -757,8 +757,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className={`text-[11px] uppercase border-b ${isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#121622] border-[#262c3e] text-gray-400'}`}>
+                  <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
+                    <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
                       <tr>
                         <th className="p-3">Trader</th>
                         <th className="p-3">Role / KYC</th>
@@ -768,7 +768,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <th className="p-3 text-right">Admin Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#262c3e]/40">
+                    <tbody>
                       {users
                         .filter(
                           (u) =>
@@ -778,7 +778,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             u.id.toLowerCase().includes(search.toLowerCase())
                         )
                         .map((u) => (
-                          <tr key={u.id} className="hover:bg-white/[0.02]">
+                          <tr key={u.id} className={isLight ? 'even:bg-slate-50/70 hover:bg-emerald-50/60' : 'even:bg-white/[0.02] hover:bg-emerald-500/[0.05]'}>
                             <td className="p-3">
                               <div className="font-bold">{u.name}</div>
                               <div className={`text-[11px] ${subText}`}>{u.email}</div>
