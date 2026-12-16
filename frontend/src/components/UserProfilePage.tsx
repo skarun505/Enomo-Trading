@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   BookOpen,
+  Download,
   FileText,
   Globe,
   History,
@@ -38,6 +39,27 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   onLogout,
 }) => {
   const isDesk = user.role === 'MANAGER' || user.role === 'ADMIN';
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [installMsg, setInstallMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handler = (e: any) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallWebApp = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+    } else {
+      setInstallMsg('To install: tap your browser menu (⋮ or Share) → "Add to Home Screen" / "Install App".');
+    }
+  };
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#0b0f17] p-4 sm:p-6 pb-24 lg:pb-8">
@@ -204,6 +226,26 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
             </div>
             <span className="text-xs text-slate-500">→</span>
           </button>
+
+          <button
+            onClick={handleInstallWebApp}
+            className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-[#171f2e] transition"
+          >
+            <div className="flex items-center gap-3">
+              <Download className="w-4 h-4 text-[#0ecb81]" />
+              <div>
+                <div className="text-xs font-semibold text-white">Install Enomo Web App</div>
+                <div className="text-[11px] text-slate-400">Add standalone app to Desktop or Mobile Home Screen</div>
+              </div>
+            </div>
+            <span className="text-xs text-[#0ecb81] font-semibold">Install</span>
+          </button>
+
+          {installMsg && (
+            <div className="px-5 py-2.5 text-[11px] text-blue-300 bg-blue-500/10">
+              {installMsg}
+            </div>
+          )}
 
           {isDesk && (
             <button

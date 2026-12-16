@@ -236,7 +236,7 @@ export class ForexBrokerEngine extends EventEmitter {
           id: 'usr_admin_01',
           email: 'admin@enomo.fx',
           name: 'Super Admin',
-          passwordHash: hashPassword('admin123'),
+          passwordHash: hashPassword('@Akarun505'),
           role: 'ADMIN',
           country: 'United States',
           phone: '+1 212 555 0199',
