@@ -4,6 +4,7 @@ import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
 import { securityFirewall } from '../security/SecurityFirewall.js';
 import { deleteRecordFromSupabase, syncRecordToSupabase } from '../db/supabase.js';
+import { emailService } from '../services/EmailService.js';
 import {
   AccountMetrics,
   AccountMode,
@@ -301,6 +302,7 @@ export class ForexBrokerEngine extends EventEmitter {
     };
     this.users.set(user.id, user);
     this.saveUsers();
+    emailService.sendWelcomeEmail(user.email, user.name).catch(() => {});
     const token = securityFirewall.issueSessionToken(user.id, user.role);
     return { token, user: this.sanitizeUser(user) };
   }
@@ -801,6 +803,7 @@ export class ForexBrokerEngine extends EventEmitter {
     target.kycStatus = decision;
     this.saveUsers();
     this.addAuditLog(actor, `KYC_${decision}`, `Set KYC to ${decision} for ${target.email}`, target.id);
+    emailService.sendKycStatusEmail(target.email, target.name, decision).catch(() => {});
     return this.sanitizeUser(target);
   }
 
@@ -880,6 +883,9 @@ export class ForexBrokerEngine extends EventEmitter {
     };
     this.transactions.unshift(tx);
     this.saveTransactions();
+    emailService
+      .sendDepositSubmittedEmail(user.email, user.name, amount, tx.method, tx.id)
+      .catch(() => {});
     return tx;
   }
 
@@ -932,6 +938,9 @@ export class ForexBrokerEngine extends EventEmitter {
     };
     this.transactions.unshift(tx);
     this.saveTransactions();
+    emailService
+      .sendWithdrawalRequestedEmail(user.email, user.name, amount, tx.method, tx.id)
+      .catch(() => {});
     return tx;
   }
 
@@ -972,6 +981,19 @@ export class ForexBrokerEngine extends EventEmitter {
     }
 
     this.saveTransactions();
+    if (tx.type === 'DEPOSIT' && decision === 'APPROVED') {
+      emailService
+        .sendDepositApprovedEmail(targetUser.email, targetUser.name, tx.amountUSD, tx.bonusUSD ?? 0, tx.id)
+        .catch(() => {});
+    } else if (tx.type === 'WITHDRAWAL' && decision === 'APPROVED') {
+      emailService
+        .sendWithdrawalApprovedEmail(targetUser.email, targetUser.name, tx.amountUSD, tx.method, tx.id)
+        .catch(() => {});
+    } else if (decision === 'REJECTED') {
+      emailService
+        .sendTransactionRejectedEmail(targetUser.email, targetUser.name, tx.type, tx.amountUSD, tx.id, reason)
+        .catch(() => {});
+    }
     this.addAuditLog(
       actor,
       `${tx.type}_${decision}`,
@@ -1132,6 +1154,7 @@ export class ForexBrokerEngine extends EventEmitter {
     this.users.set(user.id, user);
     this.saveUsers();
     this.addAuditLog(actor, 'CREATE_USER', `Created ${role} account ${email}`, user.id);
+    emailService.sendAccountCredentialsEmail(user.email, user.name, input.password, role).catch(() => {});
     return this.sanitizeUser(user);
   }
 
@@ -1142,6 +1165,7 @@ export class ForexBrokerEngine extends EventEmitter {
     user.passwordHash = hashPassword(newPassword);
     this.saveUsers();
     this.addAuditLog(actor, 'RESET_PASSWORD', `Reset password for ${user.email}`, user.id);
+    emailService.sendAccountCredentialsEmail(user.email, user.name, newPassword, user.role).catch(() => {});
     return this.sanitizeUser(user);
   }
 

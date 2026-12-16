@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import http from 'http';
+import path from 'path';
+import fs from 'fs';
 import { ForexMarketEngine } from './market/ForexMarketEngine.js';
 import { ForexBrokerEngine } from './engine/ForexBrokerEngine.js';
 import { SupportManager } from './services/SupportManager.js';
@@ -42,6 +44,20 @@ app.use('/api/market', createMarketRoutes(market));
 app.use('/api', createTraderRoutes(broker, requireAuth));
 app.use('/api/desk', createDeskRoutes(broker, market, support, requireAuth, requireDeskRole, requireAdminRole));
 app.use('/api/support', createSupportRoutes(support, requireAuth));
+
+// Serve built frontend (Render / production single-service deployment)
+const frontendDist = [
+  path.resolve(process.cwd(), 'frontend', 'dist'),
+  path.resolve(process.cwd(), '..', 'frontend', 'dist'),
+].find((p) => fs.existsSync(path.join(p, 'index.html')));
+
+if (frontendDist) {
+  app.use(express.static(frontendDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/ws')) return next();
+    res.sendFile(path.join(frontendDist, 'index.html'));
+  });
+}
 
 const server = http.createServer(app);
 attachWebSocketHub(server, market, broker);
