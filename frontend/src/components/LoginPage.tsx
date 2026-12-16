@@ -151,7 +151,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 '$10,000 Resettable Demo Account',
                 'Up to 1:5000 Flexible Leverage',
                 'Stop Loss, Take Profit & Margin Guard',
-                '24/5 Desk Support & Fast Cashier',
+                '24/7 Desk Support & Fast Cashier',
               ].map((item) => (
                 <div key={item} className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#0ecb81] shrink-0" />

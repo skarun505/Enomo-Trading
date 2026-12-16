@@ -508,7 +508,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                         ['Adjustable Leverage', '1:10 to 1:5000', '1:10 to 1:5000', '1:10 to 1:5000'],
                         ['Margin Call / Stop-Out', '80% / 50%', '80% / 50%', '80% / 50%'],
                         ['Demo Practice Account', '$10,000 Resettable', '$10,000 Resettable', '$10,000 Resettable'],
-                        ['Desk & Support Access', '24/5 Helpdesk', 'Priority Cashier', 'Dedicated Desk'],
+                        ['Desk & Support Access', '24/7 Helpdesk', '24/7 Priority Cashier', '24/7 Dedicated Desk'],
                       ].map((row) => (
                         <tr key={row[0]}>
                           <td className="px-5 py-3.5 font-semibold text-white">{row[0]}</td>
