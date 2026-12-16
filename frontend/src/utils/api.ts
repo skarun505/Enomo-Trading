@@ -26,9 +26,16 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(path, { ...options, headers });
+  let res = await fetch(path, { ...options, headers });
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    await new Promise((r) => setTimeout(r, 2500));
+    res = await fetch(path, { ...options, headers });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error('Server is restarting or waking up. Please wait 10 seconds and try again.');
+    }
     throw new Error(data?.error || `Request failed (${res.status})`);
   }
   return data as T;
