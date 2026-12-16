@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { ShieldCheck, BookOpen, ArrowRight, ArrowLeft, Lock } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Globe,
+  Lock,
+  Mail,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { apiFetch, setStoredToken } from '../utils/api';
 import { UserAccount } from '../types';
 import { EnomoLogo } from './EnomoLogo';
@@ -20,8 +31,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
-  const [country, setCountry] = useState('International');
+  const [country, setCountry] = useState('India');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,23 +65,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-[#0b0f17] relative overflow-hidden flex flex-col items-center justify-center p-4">
+      {/* Subtle Ambient Glow */}
+      <div className="pointer-events-none absolute -top-40 -left-40 w-96 h-96 rounded-full bg-blue-600/15 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -right-40 w-96 h-96 rounded-full bg-[#0ecb81]/10 blur-3xl" />
+
       {onBackToSite && (
-        <div className="max-w-4xl w-full mb-4">
+        <div className="max-w-4xl w-full mb-4 relative z-10">
           <button
             onClick={onBackToSite}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121824] border border-[#1f293a] text-xs font-medium text-slate-300 hover:text-white hover:border-slate-500 transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Enomo Forex Website
           </button>
         </div>
       )}
 
-      <div className="max-w-4xl w-full grid md:grid-cols-2 bg-[#121824] border border-[#1f293a] rounded-2xl overflow-hidden shadow-2xl">
-        {/* Left: Brand & Value */}
-        <div className="p-8 bg-gradient-to-br from-[#141c2c] to-[#0d121c] flex flex-col justify-between border-b md:border-b-0 md:border-r border-[#1f293a]">
+      <div className="relative z-10 max-w-4xl w-full grid md:grid-cols-12 bg-[#121824]/95 backdrop-blur border border-[#1f293a] rounded-3xl overflow-hidden shadow-2xl">
+        {/* Left Brand Panel */}
+        <div className="md:col-span-5 p-7 sm:p-8 bg-gradient-to-br from-[#162033] via-[#111827] to-[#0d121c] flex flex-col justify-between border-b md:border-b-0 md:border-r border-[#1f293a]">
           <div>
-            <div className="mb-6">
+            <div className="mb-7">
               <EnomoLogo
                 size={40}
                 subtitle={
@@ -82,54 +98,54 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               />
             </div>
 
-            <h2 className="text-2xl font-semibold text-white leading-snug mb-3">
+            <h1 className="text-2xl font-bold text-white leading-snug mb-3">
               {portalType === 'ADMIN'
                 ? 'Super Admin Control Center'
                 : portalType === 'MANAGER'
-                ? 'Brokerage Desk Manager Portal'
-                : 'Institutional Spot Forex, Simplified for Every Trader.'}
-            </h2>
-            <p className="text-sm text-slate-400 leading-relaxed mb-6">
-              Access tight Bid/Ask spreads, transparent margin &amp; pip previews, Stop-Loss /
-              Take-Profit protection, and full P&amp;L analytics across desktop and mobile.
+                ? 'Brokerage Desk Manager'
+                : 'Trade Global Currencies with Clarity.'}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed mb-6">
+              {portalType === 'TRADER'
+                ? 'Access 19+ Spot FX & Gold pairs, live Bid/Ask spreads, pre-trade dollar risk previews, and instant Demo/Live switching.'
+                : 'Manage trader KYC, deposit/withdrawal approvals, dealing exposure, and execution risk controls.'}
             </p>
 
-            <div className="space-y-3 text-xs text-slate-300">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#0ecb81] shrink-0 mt-0.5" />
-                <span>
-                  <strong className="text-white">Pre-Trade Risk Preview:</strong> Know your exact
-                  pip value, required margin, and dollar risk before opening a position.
-                </span>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <BookOpen className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong className="text-white">$10,000 Demo &amp; Live Accounts:</strong> Practice
-                  risk-free or switch seamlessly to Live trading.
-                </span>
-              </div>
+            <div className="space-y-2.5 text-xs text-slate-300">
+              {[
+                '$10,000 Resettable Demo Account',
+                'Up to 1:5000 Flexible Leverage',
+                'Stop Loss, Take Profit & Margin Guard',
+                '24/5 Desk Support & Fast Cashier',
+              ].map((item) => (
+                <div key={item} className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0ecb81] shrink-0" />
+                  <span>{item}</span>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="mt-8 pt-4 border-t border-[#1f293a] flex items-center gap-2 text-[11px] text-slate-500">
-            <Lock className="w-3.5 h-3.5 text-slate-400" />
-            Protected with salted scrypt encryption &amp; HMAC session tokens.
+          <div className="mt-8 pt-4 border-t border-[#1f293a] flex items-center gap-2 text-[11px] text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0" />
+            <span>Encrypted with scrypt &amp; HMAC-SHA256</span>
           </div>
         </div>
 
-        {/* Right: Auth Form */}
-        <div className="p-8 flex flex-col justify-center">
+        {/* Right Form Panel */}
+        <div className="md:col-span-7 p-7 sm:p-9 flex flex-col justify-center">
           {portalType === 'TRADER' ? (
-            <div className="flex gap-2 mb-6 bg-[#0b0f17] p-1 rounded-xl border border-[#1f293a]">
+            <div className="flex gap-1.5 mb-6 bg-[#0b0f17] p-1 rounded-xl border border-[#1f293a]">
               <button
                 type="button"
                 onClick={() => {
                   setMode('LOGIN');
                   setError(null);
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition ${
-                  mode === 'LOGIN' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition ${
+                  mode === 'LOGIN'
+                    ? 'bg-blue-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 Sign In
@@ -140,76 +156,107 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   setMode('REGISTER');
                   setError(null);
                 }}
-                className={`flex-1 py-2 text-xs font-semibold rounded-lg transition ${
-                  mode === 'REGISTER' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                className={`flex-1 py-2.5 text-xs font-bold rounded-lg transition ${
+                  mode === 'REGISTER'
+                    ? 'bg-[#0ecb81] text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Create Account
+                Create Free Account
               </button>
             </div>
           ) : (
             <div className="mb-6">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                {portalType} AUTHENTICATION
-              </div>
-              <h3 className="text-lg font-bold text-white mt-0.5">
-                Sign in to {portalType === 'ADMIN' ? 'Super Admin' : 'Desk Manager'} Dashboard
-              </h3>
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                {portalType} ACCESS
+              </span>
+              <h2 className="text-xl font-bold text-white mt-2">
+                Sign in to {portalType === 'ADMIN' ? 'Super Admin' : 'Desk Manager'}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Enter your authorized desk credentials to continue.
+              </p>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'REGISTER' && (
-              <>
+            {mode === 'REGISTER' && portalType === 'TRADER' && (
+              <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1">Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Alex Morgan"
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-                  />
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Alex Morgan"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1">Country</label>
-                  <input
-                    type="text"
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-lg bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-                  />
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Country
+                  </label>
+                  <div className="relative">
+                    <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                    <input
+                      type="text"
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
                 </div>
-              </>
+              </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Email Address</label>
-              <input
-                type="email"
-                required
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-              />
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                <input
+                  type="email"
+                  required
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-400 mb-1">Password</label>
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-              />
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-2.5 p-0.5 text-slate-400 hover:text-white"
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {error && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400">
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
                 {error}
               </div>
             )}
@@ -217,15 +264,53 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition"
+              className={`w-full py-3 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition disabled:opacity-50 ${
+                mode === 'REGISTER' && portalType === 'TRADER'
+                  ? 'bg-[#0ecb81] hover:bg-[#0bb874] text-slate-950'
+                  : 'bg-blue-600 hover:bg-blue-500 text-white'
+              }`}
             >
               {loading
-                ? 'Authenticating...'
+                ? 'Please wait...'
                 : mode === 'LOGIN'
-                ? 'Sign In to Enomo Forex'
+                ? 'Sign In to Terminal'
                 : 'Open $10,000 Demo Account'}
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            {portalType === 'TRADER' && (
+              <div className="text-center text-xs text-slate-400 pt-1">
+                {mode === 'LOGIN' ? (
+                  <>
+                    Don&apos;t have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('REGISTER');
+                        setError(null);
+                      }}
+                      className="text-[#0ecb81] font-semibold hover:underline"
+                    >
+                      Create Free Demo Account
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Already registered?{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('LOGIN');
+                        setError(null);
+                      }}
+                      className="text-blue-400 font-semibold hover:underline"
+                    >
+                      Sign In
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </form>
         </div>
       </div>
