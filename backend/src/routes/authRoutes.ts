@@ -49,6 +49,22 @@ export function createAuthRoutes(
 ): Router {
   const router = Router();
 
+  router.post('/request-otp', rateLimiter, async (req, res) => {
+    try {
+      res.json(await broker.requestRegisterOtp(req.body));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  router.post('/verify-register-otp', rateLimiter, (req, res) => {
+    try {
+      res.json(broker.verifyRegisterOtp(req.body.email, req.body.otp));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.post('/register', rateLimiter, (req, res) => {
     try {
       res.json(broker.register(req.body));

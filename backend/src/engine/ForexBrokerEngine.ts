@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
 import { securityFirewall } from '../security/SecurityFirewall.js';
@@ -41,6 +42,10 @@ export class ForexBrokerEngine extends EventEmitter {
   private dataDir: string;
   private users: Map<string, UserAccount> = new Map();
   private sessions: Map<string, string> = new Map(); // token -> userId
+  private pendingRegistrations: Map<
+    string,
+    { email: string; password: string; name: string; country: string; otp: string; expiresAt: number }
+  > = new Map();
   private positions: Map<string, Position> = new Map();
   private pendingOrders: Map<string, PendingOrder> = new Map();
   private closedTrades: ClosedTrade[] = [];
@@ -275,6 +280,63 @@ export class ForexBrokerEngine extends EventEmitter {
   }
 
   // ==================== AUTH ====================
+
+  public async requestRegisterOtp(input: {
+    email: string;
+    password: string;
+    name: string;
+    country?: string;
+  }) {
+    const email = (input.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) throw new Error('Valid email address is required.');
+    if (!input.password || input.password.length < 6) {
+      throw new Error('Password must be at least 6 characters.');
+    }
+    for (const u of this.users.values()) {
+      if (u.email.toLowerCase() === email) {
+        throw new Error('An account with this email already exists.');
+      }
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const name = securityFirewall.sanitizeString(input.name) || email.split('@')[0];
+    this.pendingRegistrations.set(email, {
+      email,
+      password: input.password,
+      name,
+      country: input.country || 'International',
+      otp,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+
+    const mailRes = await emailService.sendOtpEmail(email, otp, name);
+    if (!mailRes.success) {
+      throw new Error(
+        `Could not send OTP email (${mailRes.error || 'Verify SENDER_EMAIL in Brevo'}).`
+      );
+    }
+    return { ok: true, message: `6-digit OTP sent to ${email}` };
+  }
+
+  public verifyRegisterOtp(emailInput: string, otpInput: string) {
+    const email = (emailInput || '').trim().toLowerCase();
+    const pending = this.pendingRegistrations.get(email);
+    if (!pending) throw new Error('No pending registration found. Please request a new OTP.');
+    if (Date.now() > pending.expiresAt) {
+      this.pendingRegistrations.delete(email);
+      throw new Error('OTP expired. Please request a new OTP.');
+    }
+    if (pending.otp !== (otpInput || '').trim()) {
+      throw new Error('Invalid 6-digit OTP code.');
+    }
+    this.pendingRegistrations.delete(email);
+    return this.register({
+      email: pending.email,
+      password: pending.password,
+      name: pending.name,
+      country: pending.country,
+    });
+  }
 
   public register(input: { email: string; password: string; name: string; country?: string; phone?: string }) {
     const email = input.email.trim().toLowerCase();

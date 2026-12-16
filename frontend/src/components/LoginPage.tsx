@@ -69,29 +69,51 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [country, setCountry] = useState('India');
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMsg(null);
     setLoading(true);
     try {
-      const endpoint = mode === 'LOGIN' ? '/api/auth/login' : '/api/auth/register';
-      const payload =
-        mode === 'LOGIN' ? { email, password } : { email, password, name, country };
-      const res = await apiFetch<{ token: string; user: UserAccount }>(endpoint, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      if (portalType === 'ADMIN' && res.user.role !== 'ADMIN') {
-        throw new Error('Access denied: Super Admin credentials required for /admin.');
+      if (mode === 'LOGIN') {
+        const res = await apiFetch<{ token: string; user: UserAccount }>('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        if (portalType === 'ADMIN' && res.user.role !== 'ADMIN') {
+          throw new Error('Access denied: Super Admin credentials required for /admin.');
+        }
+        if (portalType === 'MANAGER' && res.user.role !== 'MANAGER' && res.user.role !== 'ADMIN') {
+          throw new Error('Access denied: Desk Manager credentials required for /manager.');
+        }
+        setStoredToken(res.token);
+        onSuccess(res.user);
+      } else if (!otpStep) {
+        // Step 1: Request 6-digit Email OTP via Brevo
+        const res = await apiFetch<{ ok: boolean; message: string }>('/api/auth/request-otp', {
+          method: 'POST',
+          body: JSON.stringify({ email, password, name, country }),
+        });
+        setOtpStep(true);
+        setInfoMsg(res.message);
+      } else {
+        // Step 2: Verify 6-digit OTP & create account
+        const res = await apiFetch<{ token: string; user: UserAccount }>(
+          '/api/auth/verify-register-otp',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email, otp: otpCode }),
+          }
+        );
+        setStoredToken(res.token);
+        onSuccess(res.user);
       }
-      if (portalType === 'MANAGER' && res.user.role !== 'MANAGER' && res.user.role !== 'ADMIN') {
-        throw new Error('Access denied: Desk Manager credentials required for /manager.');
-      }
-      setStoredToken(res.token);
-      onSuccess(res.user);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -215,85 +237,146 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'REGISTER' && portalType === 'TRADER' && (
-              <div className="grid sm:grid-cols-2 gap-3">
+            {mode === 'REGISTER' && portalType === 'TRADER' && otpStep ? (
+              <div className="space-y-3">
+                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/25 text-xs text-blue-200">
+                  We sent a 6-digit verification code to <strong>{email}</strong>.
+                </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Full Name
+                    Enter 6-Digit Email OTP
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    placeholder="123456"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl bg-[#0b0f17] border border-[#243047] text-center text-lg font-mono tracking-[0.4em] text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="flex justify-between text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpStep(false);
+                      setOtpCode('');
+                      setError(null);
+                    }}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    ← Change Email
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError(null);
+                      try {
+                        const res = await apiFetch<{ message: string }>('/api/auth/request-otp', {
+                          method: 'POST',
+                          body: JSON.stringify({ email, password, name, country }),
+                        });
+                        setInfoMsg(res.message);
+                      } catch (err: any) {
+                        setError(err.message);
+                      }
+                    }}
+                    className="text-[#0ecb81] font-semibold hover:underline"
+                  >
+                    Resend OTP
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {mode === 'REGISTER' && portalType === 'TRADER' && (
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Full Name
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                        <input
+                          type="text"
+                          required
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Alex Morgan"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        Country
+                      </label>
+                      <div className="relative">
+                        <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3 pointer-events-none" />
+                        <select
+                          value={country}
+                          onChange={(e) => setCountry(e.target.value)}
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                        >
+                          {COUNTRIES.map((c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    Email Address
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                    <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
-                      type="text"
+                      type="email"
                       required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Alex Morgan"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
                     />
                   </div>
                 </div>
+
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Country
-                  </label>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
                   <div className="relative">
-                    <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3 pointer-events-none" />
-                    <select
-                      value={country}
-                      onChange={(e) => setCountry(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                    <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-3 top-2.5 p-0.5 text-slate-400 hover:text-white"
+                      title={showPassword ? 'Hide password' : 'Show password'}
                     >
-                      {COUNTRIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
                   </div>
                 </div>
-              </div>
+              </>
             )}
 
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
-                <input
-                  type="email"
-                  required
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-                />
+            {infoMsg && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+                {infoMsg}
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-2.5 p-0.5 text-slate-400 hover:text-white"
-                  title={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+            )}
 
             {error && (
               <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
@@ -314,7 +397,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 ? 'Please wait...'
                 : mode === 'LOGIN'
                 ? 'Sign In to Terminal'
-                : 'Open $10,000 Demo Account'}
+                : otpStep
+                ? 'Verify OTP & Open $10,000 Demo'
+                : 'Send Email Verification OTP'}
               <ArrowRight className="w-4 h-4" />
             </button>
 
