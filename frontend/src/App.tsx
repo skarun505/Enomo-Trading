@@ -65,7 +65,11 @@ export function App() {
   const [user, setUser] = useState<UserAccount | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [authView, setAuthView] = useState<'WEBSITE' | 'LOGIN' | 'REGISTER'>(
-    portalType === 'TRADER' ? 'WEBSITE' : 'LOGIN'
+    portalType !== 'TRADER' || path.startsWith('/login')
+      ? 'LOGIN'
+      : path.startsWith('/register')
+      ? 'REGISTER'
+      : 'WEBSITE'
   );
 
   const [instruments, setInstruments] = useState<ForexInstrument[]>([]);
@@ -103,10 +107,16 @@ export function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  const loadInstruments = useCallback(async () => {
+  const loadInstrumentsAndQuotes = useCallback(async () => {
     try {
-      const res = await apiFetch<{ instruments: ForexInstrument[] }>('/api/market/instruments');
-      setInstruments(res.instruments);
+      const [instRes, quoteRes] = await Promise.all([
+        apiFetch<{ instruments: ForexInstrument[] }>('/api/market/instruments'),
+        apiFetch<{ quotes: TickQuote[] }>('/api/market/quotes'),
+      ]);
+      setInstruments(instRes.instruments);
+      const map: Record<string, TickQuote> = {};
+      for (const q of quoteRes.quotes) map[q.symbol] = q;
+      setQuotes(map);
     } catch {}
   }, []);
 
@@ -125,29 +135,52 @@ export function App() {
       setPositions(res.positions);
       setPendingOrders(res.pendingOrders);
       setClosedTrades(res.closedTrades);
-    } catch {}
+    } catch (err: any) {
+      if (String(err?.message || '').toLowerCase().includes('unauthorized')) {
+        setStoredToken(null);
+        setUser(null);
+      }
+    }
   }, [user?.id]);
 
-  // Connect WebSocket for live quotes (works on both PublicWebsite & Logged-in App)
+  // Connect WebSocket with auto-reconnect + REST quotes fallback
   useEffect(() => {
-    loadInstruments();
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
-    ws.onmessage = (evt) => {
-      try {
-        const msg = JSON.parse(evt.data);
-        if (msg.type === 'snapshot' || msg.type === 'ticks') {
-          if (msg.instruments) setInstruments(msg.instruments);
-          if (Array.isArray(msg.quotes)) {
-            const map: Record<string, TickQuote> = {};
-            for (const q of msg.quotes) map[q.symbol] = q;
-            setQuotes(map);
+    loadInstrumentsAndQuotes();
+    let ws: WebSocket | null = null;
+    let reconnectTimer: any = null;
+    let disposed = false;
+
+    const connectWs = () => {
+      if (disposed) return;
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      ws.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === 'snapshot' || msg.type === 'ticks') {
+            if (msg.instruments) setInstruments(msg.instruments);
+            if (Array.isArray(msg.quotes)) {
+              const map: Record<string, TickQuote> = {};
+              for (const q of msg.quotes) map[q.symbol] = q;
+              setQuotes(map);
+            }
           }
+        } catch {}
+      };
+      ws.onclose = () => {
+        if (!disposed) {
+          reconnectTimer = setTimeout(connectWs, 3000);
         }
-      } catch {}
+      };
     };
-    return () => ws.close();
-  }, [loadInstruments]);
+
+    connectWs();
+    return () => {
+      disposed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      ws?.close();
+    };
+  }, [loadInstrumentsAndQuotes]);
 
   // Poll account state when logged in
   useEffect(() => {
@@ -384,7 +417,7 @@ export function App() {
         <DeskPortal
           currentUser={user}
           instruments={instruments}
-          onInstrumentsUpdated={loadInstruments}
+          onInstrumentsUpdated={loadInstrumentsAndQuotes}
         />
       )}
 

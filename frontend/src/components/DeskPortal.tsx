@@ -75,28 +75,26 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
   const [newSymCat, setNewSymCat] = useState<'MAJOR' | 'MINOR' | 'METALS'>('MINOR');
 
   const loadAll = async () => {
-    try {
-      const [ov, us, tx, pos, rsk, ps, cp, logs, tks] = await Promise.all([
-        apiFetch('/api/desk/overview'),
-        apiFetch('/api/desk/users'),
-        apiFetch('/api/desk/transactions'),
-        apiFetch('/api/desk/positions'),
-        apiFetch('/api/desk/risk'),
-        apiFetch('/api/wallet/payment-settings'),
-        apiFetch('/api/desk/coupons'),
-        apiFetch('/api/desk/audit-logs'),
-        apiFetch('/api/desk/support/tickets'),
-      ]);
-      setOverview(ov.overview);
-      setUsers(us.users);
-      setTransactions(tx.transactions);
-      setPositions(pos.positions);
-      setRiskConfig(rsk.riskConfig);
-      setPaymentSettings(ps.paymentSettings);
-      setCoupons(cp.coupons);
-      setAuditLogs(logs.logs);
-      setTickets(tks.tickets);
-    } catch {}
+    const results = await Promise.allSettled([
+      apiFetch('/api/desk/overview'),
+      apiFetch('/api/desk/users'),
+      apiFetch('/api/desk/transactions'),
+      apiFetch('/api/desk/positions'),
+      apiFetch('/api/desk/risk'),
+      apiFetch('/api/wallet/payment-settings'),
+      apiFetch('/api/desk/coupons'),
+      apiFetch('/api/desk/audit-logs'),
+      apiFetch('/api/desk/support/tickets'),
+    ]);
+    if (results[0].status === 'fulfilled') setOverview(results[0].value.overview);
+    if (results[1].status === 'fulfilled') setUsers(results[1].value.users);
+    if (results[2].status === 'fulfilled') setTransactions(results[2].value.transactions);
+    if (results[3].status === 'fulfilled') setPositions(results[3].value.positions);
+    if (results[4].status === 'fulfilled') setRiskConfig(results[4].value.riskConfig);
+    if (results[5].status === 'fulfilled') setPaymentSettings(results[5].value.paymentSettings);
+    if (results[6].status === 'fulfilled') setCoupons(results[6].value.coupons);
+    if (results[7].status === 'fulfilled') setAuditLogs(results[7].value.logs);
+    if (results[8].status === 'fulfilled') setTickets(results[8].value.tickets);
   };
 
   useEffect(() => {

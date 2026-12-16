@@ -166,7 +166,18 @@ export const ForexChart: React.FC<ForexChartProps> = ({
     bbUpperRef.current = bbUpper;
     bbLowerRef.current = bbLower;
 
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0) {
+          chart.resize(width, height);
+        }
+      }
+    });
+    ro.observe(containerRef.current);
+
     return () => {
+      ro.disconnect();
       chart.remove();
       chartRef.current = null;
     };
