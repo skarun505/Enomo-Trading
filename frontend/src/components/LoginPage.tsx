@@ -63,9 +63,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   onBackToSite,
   onSuccess,
 }) => {
-  const [mode, setMode] = useState<'LOGIN' | 'REGISTER'>(initialMode);
+  const [mode, setMode] = useState<'LOGIN' | 'REGISTER' | 'FORGOT'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [country, setCountry] = useState('India');
@@ -94,6 +95,25 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         }
         setStoredToken(res.token);
         onSuccess(res.user);
+      } else if (mode === 'FORGOT') {
+        if (!otpStep) {
+          const res = await apiFetch<{ message: string }>('/api/auth/forgot-password', {
+            method: 'POST',
+            body: JSON.stringify({ email }),
+          });
+          setOtpStep(true);
+          setInfoMsg(res.message);
+        } else {
+          const res = await apiFetch<{ message: string }>('/api/auth/reset-password', {
+            method: 'POST',
+            body: JSON.stringify({ email, otp: otpCode, newPassword }),
+          });
+          setMode('LOGIN');
+          setOtpStep(false);
+          setOtpCode('');
+          setNewPassword('');
+          setInfoMsg(res.message);
+        }
       } else if (!otpStep) {
         // Step 1: Request 6-digit Email OTP via Brevo
         const res = await apiFetch<{ ok: boolean; message: string }>('/api/auth/request-otp', {
@@ -237,7 +257,86 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'REGISTER' && portalType === 'TRADER' && otpStep ? (
+            {mode === 'FORGOT' ? (
+              <div className="space-y-3">
+                <div className="text-xs text-slate-300">
+                  Reset your password using a 6-digit verification code sent to your email.
+                </div>
+                {!otpStep ? (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Registered Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                      <input
+                        type="email"
+                        required
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        6-Digit Reset OTP
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={6}
+                        placeholder="123456"
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value)}
+                        className="w-full px-4 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-center text-lg font-mono tracking-[0.4em] text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                        New Password (min 6 chars)
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          placeholder="Enter new password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          className="absolute right-3 top-2.5 p-0.5 text-slate-400 hover:text-white"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('LOGIN');
+                      setOtpStep(false);
+                      setError(null);
+                      setInfoMsg(null);
+                    }}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    ← Back to Sign In
+                  </button>
+                </div>
+              </div>
+            ) : mode === 'REGISTER' && portalType === 'TRADER' && otpStep ? (
               <div className="space-y-3">
                 <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/25 text-xs text-blue-200">
                   We sent a 6-digit verification code to <strong>{email}</strong>.
@@ -348,7 +447,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-medium text-slate-300">Password</label>
+                    {mode === 'LOGIN' && portalType === 'TRADER' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('FORGOT');
+                          setOtpStep(false);
+                          setError(null);
+                          setInfoMsg(null);
+                        }}
+                        className="text-[11px] text-blue-400 hover:underline font-medium"
+                      >
+                        Forgot Password?
+                      </button>
+                    )}
+                  </div>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                     <input
@@ -397,6 +512,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 ? 'Please wait...'
                 : mode === 'LOGIN'
                 ? 'Sign In to Terminal'
+                : mode === 'FORGOT'
+                ? otpStep
+                  ? 'Reset Password'
+                  : 'Send Reset OTP'
                 : otpStep
                 ? 'Verify OTP & Open $10,000 Demo'
                 : 'Send Email Verification OTP'}
