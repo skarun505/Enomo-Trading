@@ -731,6 +731,22 @@ export class ForexBrokerEngine extends EventEmitter {
       user.demoBalance = Number((user.demoBalance + realizedPnl).toFixed(2));
     } else {
       user.realBalance = Number((user.realBalance + realizedPnl).toFixed(2));
+      // 1x Deposit Turnover & 3x Bonus Turnover progression on REAL trades
+      const tradeTurnover = Number((lotsToClose * 1000).toFixed(2));
+      user.completedDepositTurnover = Number(
+        ((user.completedDepositTurnover ?? 0) + tradeTurnover).toFixed(2)
+      );
+      if ((user.lockedBonusBalance ?? 0) > 0) {
+        user.completedBonusTurnover = Number(
+          ((user.completedBonusTurnover ?? 0) + tradeTurnover).toFixed(2)
+        );
+        if ((user.completedBonusTurnover ?? 0) >= (user.requiredBonusTurnover ?? 0)) {
+          user.realBalance = Number((user.realBalance + (user.lockedBonusBalance ?? 0)).toFixed(2));
+          user.lockedBonusBalance = 0;
+          user.requiredBonusTurnover = 0;
+          user.completedBonusTurnover = 0;
+        }
+      }
       user.vipLevel = ForexBrokerEngine.calculateVipLevel(user.realBalance);
     }
 
@@ -1030,6 +1046,15 @@ export class ForexBrokerEngine extends EventEmitter {
     if (isNaN(amount) || amount < 10) {
       throw new Error('Minimum withdrawal is $10.');
     }
+    const reqTurn = user.requiredDepositTurnover ?? 0;
+    const compTurn = user.completedDepositTurnover ?? 0;
+    if (reqTurn > 0 && compTurn < reqTurn) {
+      throw new Error(
+        `1x deposit turnover incomplete ($${compTurn.toFixed(2)} / $${reqTurn.toFixed(2)}). Trade $${(
+          reqTurn - compTurn
+        ).toFixed(2)} more volume to unlock withdrawals.`
+      );
+    }
     const isCrypto = /usdt|btc|crypto/i.test(input.method || '');
     if (isCrypto) {
       if (!user.cryptoEnabled) {
@@ -1093,8 +1118,18 @@ export class ForexBrokerEngine extends EventEmitter {
     tx.rejectionReason = reason;
 
     if (tx.type === 'DEPOSIT' && decision === 'APPROVED') {
-      const credit = tx.amountUSD + (tx.bonusUSD ?? 0);
-      targetUser.realBalance = Number((targetUser.realBalance + credit).toFixed(2));
+      targetUser.realBalance = Number((targetUser.realBalance + tx.amountUSD).toFixed(2));
+      targetUser.requiredDepositTurnover = Number(
+        ((targetUser.requiredDepositTurnover ?? 0) + tx.amountUSD).toFixed(2)
+      );
+      if ((tx.bonusUSD ?? 0) > 0) {
+        targetUser.lockedBonusBalance = Number(
+          ((targetUser.lockedBonusBalance ?? 0) + (tx.bonusUSD ?? 0)).toFixed(2)
+        );
+        targetUser.requiredBonusTurnover = Number(
+          ((targetUser.requiredBonusTurnover ?? 0) + (tx.bonusUSD ?? 0) * 3).toFixed(2)
+        );
+      }
       targetUser.vipLevel = ForexBrokerEngine.calculateVipLevel(targetUser.realBalance);
       if (tx.promoCode) {
         const coupon = this.coupons.find((c) => c.code === tx.promoCode);
@@ -1345,6 +1380,36 @@ export class ForexBrokerEngine extends EventEmitter {
     const [removed] = this.transactions.splice(idx, 1);
     this.saveTransactions();
     this.addAuditLog(actor, 'DELETE_TRANSACTION', `Deleted tx ${removed.id} (${removed.userEmail})`, removed.userId);
+    return { ok: true };
+  }
+
+  public setUserBalances(
+    actor: UserAccount,
+    targetUserId: string,
+    demoBalance: number,
+    realBalance: number
+  ) {
+    const user = this.users.get(targetUserId);
+    if (!user) throw new Error('User not found.');
+    user.demoBalance = Math.max(0, Number(demoBalance));
+    user.realBalance = Math.max(0, Number(realBalance));
+    user.vipLevel = ForexBrokerEngine.calculateVipLevel(user.realBalance);
+    this.saveUsers();
+    this.addAuditLog(
+      actor,
+      'SET_BALANCES',
+      `Set balances for ${user.email}: Demo=$${user.demoBalance}, Real=$${user.realBalance}`,
+      user.id
+    );
+    return this.sanitizeUser(user);
+  }
+
+  public deleteCouponByDesk(actor: UserAccount, id: string) {
+    const idx = this.coupons.findIndex((c) => c.id === id);
+    if (idx === -1) throw new Error('Coupon not found.');
+    const [removed] = this.coupons.splice(idx, 1);
+    this.saveCoupons();
+    this.addAuditLog(actor, 'DELETE_COUPON', `Deleted coupon ${removed.code}`);
     return { ok: true };
   }
 

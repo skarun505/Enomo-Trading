@@ -1,12 +1,19 @@
-const TOKEN_KEY = 'enomo_fx_token';
+function getTokenKey(): string {
+  if (typeof window === 'undefined') return 'enomo_fx_token';
+  const p = window.location.pathname.toLowerCase();
+  if (p.startsWith('/admin')) return 'enomo_fx_admin_token';
+  if (p.startsWith('/manager')) return 'enomo_fx_manager_token';
+  return 'enomo_fx_token';
+}
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(getTokenKey());
 }
 
 export function setStoredToken(token: string | null) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  const key = getTokenKey();
+  if (token) localStorage.setItem(key, token);
+  else localStorage.removeItem(key);
 }
 
 export async function apiFetch<T = any>(path: string, options: RequestInit = {}): Promise<T> {

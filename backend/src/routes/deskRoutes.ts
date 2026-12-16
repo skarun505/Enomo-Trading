@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { ForexBrokerEngine } from '../engine/ForexBrokerEngine.js';
 import { ForexMarketEngine } from '../market/ForexMarketEngine.js';
 import { SupportManager } from '../services/SupportManager.js';
+import { securityFirewall } from '../security/SecurityFirewall.js';
 import { UserAccount } from '../types.js';
 
 export function createDeskRoutes(
@@ -218,6 +219,35 @@ export function createDeskRoutes(
       return;
     }
     res.json({ instrument: updated });
+  });
+
+  router.post('/users/:id/set-balances', requireAuth, requireDeskRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json({
+        user: broker.setUserBalances(
+          actor,
+          String(req.params.id),
+          Number(req.body.demoBalance),
+          Number(req.body.realBalance)
+        ),
+      });
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  router.delete('/coupons/:id', requireAuth, requireDeskRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json(broker.deleteCouponByDesk(actor, String(req.params.id)));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  router.get('/security-logs', requireAuth, requireAdminRole, (_req, res) => {
+    res.json({ securityLogs: securityFirewall.getSecurityLogs() });
   });
 
   router.get('/audit-logs', requireAuth, requireDeskRole, (_req, res) => {

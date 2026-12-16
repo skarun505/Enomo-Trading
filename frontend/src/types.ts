@@ -32,6 +32,11 @@ export interface UserAccount {
   };
   dailyLossLimit?: number | null;
   dailyDepositLimit?: number | null;
+  requiredDepositTurnover?: number;
+  completedDepositTurnover?: number;
+  lockedBonusBalance?: number;
+  requiredBonusTurnover?: number;
+  completedBonusTurnover?: number;
   createdAt: number;
 }
 

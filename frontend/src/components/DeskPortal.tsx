@@ -34,7 +34,7 @@ interface DeskPortalProps {
   onInstrumentsUpdated: () => void;
 }
 
-type DeskTab = 'OVERVIEW' | 'CASHIER' | 'TRADERS' | 'TRADES' | 'RISK' | 'MARKETS' | 'PAYMENTS' | 'SUPPORT' | 'AUDIT';
+type DeskTab = 'OVERVIEW' | 'CASHIER' | 'CASHFLOW' | 'TRADERS' | 'TRADES' | 'RISK' | 'MARKETS' | 'PAYMENTS' | 'SUPPORT' | 'AUDIT';
 
 export const DeskPortal: React.FC<DeskPortalProps> = ({
   currentUser,
@@ -53,6 +53,11 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [ticketReply, setTicketReply] = useState<Record<string, string>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [securityLogs, setSecurityLogs] = useState<any[]>([]);
+  const [cfType, setCfType] = useState<'ALL' | 'DEPOSIT' | 'WITHDRAWAL'>('ALL');
+  const [cfStatus, setCfStatus] = useState<'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED'>('ALL');
+  const [cfStart, setCfStart] = useState('');
+  const [cfEnd, setCfEnd] = useState('');
   const [search, setSearch] = useState('');
   const [kycPreviewUser, setKycPreviewUser] = useState<UserAccount | null>(null);
   const [txProofPreview, setTxProofPreview] = useState<Transaction | null>(null);
@@ -102,6 +107,11 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
     if (results[6].status === 'fulfilled') setCoupons(results[6].value.coupons);
     if (results[7].status === 'fulfilled') setAuditLogs(results[7].value.logs);
     if (results[8].status === 'fulfilled') setTickets(results[8].value.tickets);
+    if (isAdmin) {
+      apiFetch('/api/desk/security-logs')
+        .then((r) => setSecurityLogs(r.securityLogs || []))
+        .catch(() => {});
+    }
   };
 
   useEffect(() => {
@@ -159,6 +169,32 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
       body: JSON.stringify({ decision }),
     });
     flash(`KYC updated to ${decision}.`);
+    loadAll();
+  };
+
+  const deleteTx = async (txId: string) => {
+    if (!confirm(`Delete transaction ${txId}?`)) return;
+    await apiFetch(`/api/desk/transactions/${txId}`, { method: 'DELETE' });
+    flash(`Deleted transaction ${txId}.`);
+    loadAll();
+  };
+
+  const setBalances = async (u: UserAccount) => {
+    const demoRaw = prompt(`Set DEMO balance for ${u.email}:`, String(u.demoBalance));
+    if (demoRaw === null) return;
+    const realRaw = prompt(`Set REAL balance for ${u.email}:`, String(u.realBalance));
+    if (realRaw === null) return;
+    await apiFetch(`/api/desk/users/${u.id}/set-balances`, {
+      method: 'POST',
+      body: JSON.stringify({ demoBalance: Number(demoRaw), realBalance: Number(realRaw) }),
+    });
+    flash(`Updated Demo & Real balances for ${u.email}.`);
+    loadAll();
+  };
+
+  const deleteCoupon = async (id: string) => {
+    await apiFetch(`/api/desk/coupons/${id}`, { method: 'DELETE' });
+    flash('Coupon deleted.');
     loadAll();
   };
 
@@ -298,6 +334,7 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
           {[
             { id: 'OVERVIEW', label: 'Overview & Exposure', icon: Activity },
             { id: 'CASHIER', label: `Cashier (${transactions.filter((t) => t.status === 'PENDING').length})`, icon: CreditCard },
+            ...(isAdmin ? [{ id: 'CASHFLOW', label: 'Cashflow & Analytics', icon: Activity }] : []),
             { id: 'TRADERS', label: 'Traders & KYC', icon: Users },
             { id: 'TRADES', label: `Live Trades (${positions.length})`, icon: ShieldAlert },
             { id: 'RISK', label: 'Risk & Routing', icon: Sliders },
@@ -451,11 +488,120 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
                           </button>
                         </>
                       )}
+                      {isAdmin && (
+                        <button
+                          onClick={() => deleteTx(tx.id)}
+                          className="px-2 py-1 rounded bg-[#1b2436] hover:bg-rose-600/30 text-slate-300 text-[10px]"
+                        >
+                          Delete
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* CASHFLOW & DATE ANALYTICS (ADMIN ONLY) */}
+        {tab === 'CASHFLOW' && isAdmin && (
+          <div className="bg-[#111622] border border-[#1f293d] rounded-xl p-4 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-bold text-white">Cashflow &amp; Date Range Analytics</h3>
+              <div className="flex flex-wrap gap-2">
+                <select
+                  value={cfType}
+                  onChange={(e) => setCfType(e.target.value as any)}
+                  className="px-2.5 py-1.5 rounded bg-[#0b0e14] border border-[#243047] text-white"
+                >
+                  <option value="ALL">All Types</option>
+                  <option value="DEPOSIT">Deposits</option>
+                  <option value="WITHDRAWAL">Withdrawals</option>
+                </select>
+                <select
+                  value={cfStatus}
+                  onChange={(e) => setCfStatus(e.target.value as any)}
+                  className="px-2.5 py-1.5 rounded bg-[#0b0e14] border border-[#243047] text-white"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="PENDING">Pending</option>
+                  <option value="REJECTED">Rejected</option>
+                </select>
+                <input
+                  type="date"
+                  value={cfStart}
+                  onChange={(e) => setCfStart(e.target.value)}
+                  className="px-2.5 py-1.5 rounded bg-[#0b0e14] border border-[#243047] text-white"
+                />
+                <input
+                  type="date"
+                  value={cfEnd}
+                  onChange={(e) => setCfEnd(e.target.value)}
+                  className="px-2.5 py-1.5 rounded bg-[#0b0e14] border border-[#243047] text-white"
+                />
+              </div>
+            </div>
+
+            {(() => {
+              const startMs = cfStart ? new Date(cfStart).getTime() : 0;
+              const endMs = cfEnd ? new Date(cfEnd).getTime() + 86400000 : Infinity;
+              const list = transactions.filter((t) => {
+                if (cfType !== 'ALL' && t.type !== cfType) return false;
+                if (cfStatus !== 'ALL' && t.status !== cfStatus) return false;
+                if (t.createdAt < startMs || t.createdAt > endMs) return false;
+                return true;
+              });
+              const depTotal = list.filter((t) => t.type === 'DEPOSIT').reduce((s, t) => s + t.amountUSD, 0);
+              const wdTotal = list.filter((t) => t.type === 'WITHDRAWAL').reduce((s, t) => s + t.amountUSD, 0);
+              return (
+                <>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="p-3 rounded-lg bg-[#0b0e14] border border-[#1f293d]">
+                      <div className="text-slate-400">Filtered Deposits</div>
+                      <div className="text-lg font-mono font-bold text-emerald-400">${depTotal.toFixed(2)}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-[#0b0e14] border border-[#1f293d]">
+                      <div className="text-slate-400">Filtered Withdrawals</div>
+                      <div className="text-lg font-mono font-bold text-rose-400">${wdTotal.toFixed(2)}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-[#0b0e14] border border-[#1f293d]">
+                      <div className="text-slate-400">Net Cashflow ({list.length} tx)</div>
+                      <div className="text-lg font-mono font-bold text-white">${(depTotal - wdTotal).toFixed(2)}</div>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left">
+                      <thead className="text-[11px] text-slate-400 border-b border-[#1f293d]">
+                        <tr>
+                          <th className="py-2">ID</th>
+                          <th className="py-2">Trader</th>
+                          <th className="py-2">Type</th>
+                          <th className="py-2">Amount</th>
+                          <th className="py-2">Status</th>
+                          <th className="py-2 text-right">Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1a2234]">
+                        {list.map((tx) => (
+                          <tr key={tx.id}>
+                            <td className="py-2 font-mono text-slate-400">{tx.id}</td>
+                            <td className="py-2 text-white">{tx.userEmail}</td>
+                            <td className="py-2 font-semibold">{tx.type}</td>
+                            <td className="py-2 font-mono">${tx.amountUSD.toFixed(2)}</td>
+                            <td className="py-2">{tx.status}</td>
+                            <td className="py-2 text-right text-slate-400">
+                              {new Date(tx.createdAt).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -644,6 +790,12 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
                         className="px-2 py-1 rounded bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 text-[10px] font-semibold"
                       >
                         Adjust $
+                      </button>
+                      <button
+                        onClick={() => setBalances(u)}
+                        className="px-2 py-1 rounded bg-blue-600/15 text-blue-200 text-[10px]"
+                      >
+                        Set $
                       </button>
                       <button
                         onClick={() => resetUserDemo(u)}
@@ -1142,14 +1294,22 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
                       <span className="text-emerald-400">+{c.bonusPct}%</span>{' '}
                       <span className="text-slate-400">(Min ${c.minDepositUSD} • Used {c.usedCount}/{c.maxUses})</span>
                     </div>
-                    <button
-                      onClick={() => toggleCoupon(c.id)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        c.active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300'
-                      }`}
-                    >
-                      {c.active ? 'ACTIVE' : 'PAUSED'}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => toggleCoupon(c.id)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          c.active ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300'
+                        }`}
+                      >
+                        {c.active ? 'ACTIVE' : 'PAUSED'}
+                      </button>
+                      <button
+                        onClick={() => deleteCoupon(c.id)}
+                        className="px-2 py-0.5 rounded bg-rose-600/20 text-rose-300 text-[10px] font-bold"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1232,10 +1392,37 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
           </div>
         )}
 
-        {/* AUDIT LOGS */}
+        {/* AUDIT LOGS + ADMIN SECURITY FIREWALL LOGS */}
         {tab === 'AUDIT' && (
-          <div className="bg-[#111622] border border-[#1f293d] rounded-xl p-4 overflow-x-auto">
-            <h3 className="text-sm font-bold text-white mb-3">Desk Audit Trail</h3>
+          <div className="space-y-4">
+            {isAdmin && securityLogs.length > 0 && (
+              <div className="bg-[#111622] border border-rose-500/30 rounded-xl p-4 overflow-x-auto">
+                <h3 className="text-sm font-bold text-rose-300 mb-3">SecurityFirewall Audit Logs</h3>
+                <table className="w-full text-left text-xs">
+                  <thead className="text-[11px] text-slate-400 border-b border-[#1f293d]">
+                    <tr>
+                      <th className="py-2">Time</th>
+                      <th className="py-2">Type</th>
+                      <th className="py-2">Endpoint</th>
+                      <th className="py-2">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1a2234]">
+                    {securityLogs.map((s, idx) => (
+                      <tr key={idx}>
+                        <td className="py-2 text-slate-400">{new Date(s.timestamp).toLocaleString()}</td>
+                        <td className="py-2 font-mono text-rose-400">{s.type}</td>
+                        <td className="py-2 text-slate-300">{s.endpoint}</td>
+                        <td className="py-2 text-slate-300">{s.details}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="bg-[#111622] border border-[#1f293d] rounded-xl p-4 overflow-x-auto">
+              <h3 className="text-sm font-bold text-white mb-3">Desk Audit Trail</h3>
             <table className="w-full text-left text-xs">
               <thead className="text-[11px] text-slate-400 border-b border-[#1f293d]">
                 <tr>
@@ -1260,6 +1447,7 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
       </div>
