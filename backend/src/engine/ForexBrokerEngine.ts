@@ -46,6 +46,10 @@ export class ForexBrokerEngine extends EventEmitter {
     string,
     { email: string; password: string; name: string; country: string; otp: string; expiresAt: number }
   > = new Map();
+  private pendingPasswordResets: Map<
+    string,
+    { email: string; otp: string; expiresAt: number }
+  > = new Map();
   private positions: Map<string, Position> = new Map();
   private pendingOrders: Map<string, PendingOrder> = new Map();
   private closedTrades: ClosedTrade[] = [];
@@ -336,6 +340,61 @@ export class ForexBrokerEngine extends EventEmitter {
       name: pending.name,
       country: pending.country,
     });
+  }
+
+  public async requestForgotPasswordOtp(emailInput: string) {
+    const email = (emailInput || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) throw new Error('Valid email address is required.');
+    let found: UserAccount | undefined;
+    for (const u of this.users.values()) {
+      if (u.email.toLowerCase() === email) {
+        found = u;
+        break;
+      }
+    }
+    if (!found) throw new Error('No account found with this email.');
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    this.pendingPasswordResets.set(email, {
+      email,
+      otp,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+    });
+    const mailRes = await emailService.sendOtpEmail(found.email, otp, found.name);
+    if (!mailRes.success) {
+      throw new Error(`Could not send reset OTP (${mailRes.error || 'Check Brevo sender'}).`);
+    }
+    return { ok: true, message: `Password reset OTP sent to ${email}` };
+  }
+
+  public resetPasswordWithOtp(emailInput: string, otpInput: string, newPassword: string) {
+    const email = (emailInput || '').trim().toLowerCase();
+    const pending = this.pendingPasswordResets.get(email);
+    if (!pending) throw new Error('No password reset requested. Please request a new OTP.');
+    if (Date.now() > pending.expiresAt) {
+      this.pendingPasswordResets.delete(email);
+      throw new Error('OTP expired. Please request a new OTP.');
+    }
+    if (pending.otp !== (otpInput || '').trim()) {
+      throw new Error('Invalid 6-digit OTP code.');
+    }
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters.');
+    }
+    let found: UserAccount | undefined;
+    for (const u of this.users.values()) {
+      if (u.email.toLowerCase() === email) {
+        found = u;
+        break;
+      }
+    }
+    if (!found) throw new Error('Account not found.');
+    found.passwordHash = hashPassword(newPassword);
+    this.pendingPasswordResets.delete(email);
+    this.saveUsers();
+    emailService
+      .sendAccountCredentialsEmail(found.email, found.name, newPassword, found.role)
+      .catch(() => {});
+    return { ok: true, message: 'Password updated! You can now sign in.' };
   }
 
   public register(input: { email: string; password: string; name: string; country?: string; phone?: string }) {

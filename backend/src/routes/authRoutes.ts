@@ -65,6 +65,22 @@ export function createAuthRoutes(
     }
   });
 
+  router.post('/forgot-password', rateLimiter, async (req, res) => {
+    try {
+      res.json(await broker.requestForgotPasswordOtp(req.body.email));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  router.post('/reset-password', rateLimiter, (req, res) => {
+    try {
+      res.json(broker.resetPasswordWithOtp(req.body.email, req.body.otp, req.body.newPassword));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.post('/register', rateLimiter, (req, res) => {
     try {
       res.json(broker.register(req.body));
