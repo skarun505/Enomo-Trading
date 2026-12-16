@@ -86,6 +86,10 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
   const [resetPwInput, setResetPwInput] = useState('');
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [ticketReply, setTicketReply] = useState<Record<string, string>>({});
+  const [selectedUserForTrades, setSelectedUserForTrades] = useState<UserAccount | null>(null);
+  const [userTradesData, setUserTradesData] = useState<{ positions: Position[]; closedTrades: any[] }>({ positions: [], closedTrades: [] });
+  const [selectedUserForTransactions, setSelectedUserForTransactions] = useState<UserAccount | null>(null);
+  const [userTxData, setUserTxData] = useState<Transaction[]>([]);
 
   // Create trader form
   const [newUserEmail, setNewUserEmail] = useState('');
@@ -136,6 +140,17 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
       apiFetch('/api/desk/audit-logs'),
       apiFetch('/api/desk/support/tickets'),
     ]);
+    if (results[0].status === 'rejected' || results[1].status === 'rejected') {
+      const errMsg = String(
+        (results[0].status === 'rejected' && results[0].reason?.message) ||
+          (results[1].status === 'rejected' && results[1].reason?.message) ||
+          ''
+      );
+      if (errMsg.includes('Unauthorized') || errMsg.includes('required')) {
+        onLogout();
+        return;
+      }
+    }
     if (results[0].status === 'fulfilled') setOverview(results[0].value.overview);
     if (results[1].status === 'fulfilled') setUsers(results[1].value.users || []);
     if (results[2].status === 'fulfilled') setTransactions(results[2].value.transactions || []);
@@ -573,12 +588,12 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
         </div>
 
         {msg && (
-          <div className="px-4 sm:px-6 pt-3">
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4">
             <div
-              className={`p-3 rounded-xl text-xs font-bold border ${
+              className={`px-4 py-2.5 rounded-full text-xs font-bold border shadow-2xl backdrop-blur-md ${
                 msg.type === 'ok'
-                  ? 'bg-sky-500/15 border-sky-500/30 text-sky-400'
-                  : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                  ? 'bg-sky-500/20 border-sky-500/40 text-sky-300'
+                  : 'bg-rose-500/20 border-rose-500/40 text-rose-300'
               }`}
             >
               {msg.text}
@@ -706,7 +721,56 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
                 </form>
               )}
 
-              <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+              {/* Mobile Stacked Cards (lg:hidden) */}
+              <div className="lg:hidden space-y-3">
+                {tradersOnly
+                  .filter(
+                    (u) =>
+                      !search ||
+                      u.email.toLowerCase().includes(search.toLowerCase()) ||
+                      u.name.toLowerCase().includes(search.toLowerCase()) ||
+                      u.id.toLowerCase().includes(search.toLowerCase())
+                  )
+                  .map((u) => (
+                    <div key={u.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm">{u.name}</div>
+                          <div className={`text-[11px] ${subText}`}>{u.email}</div>
+                        </div>
+                        <button
+                          onClick={() => setKycPreviewUser(u)}
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
+                          }`}
+                        >
+                          {u.kycStatus}
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-sky-400">Demo</div>
+                          <div className="font-bold">{formatMoney(u.demoBalance).primary}</div>
+                        </div>
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-emerald-400">Real</div>
+                          <div className="font-bold">{formatMoney(u.realBalance).primary}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button onClick={() => { setSetBalanceUser(u); setSetDemoInput(String(u.demoBalance)); setSetRealInput(String(u.realBalance)); }} className="py-1.5 rounded-lg bg-sky-500/15 text-sky-400 text-[10px] font-bold">Set $</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/trades`); setUserTradesData(res); setSelectedUserForTrades(u); }} className="py-1.5 rounded-lg bg-cyan-500/15 text-cyan-400 text-[10px] font-bold">Trades</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/transactions`); setUserTxData(res.transactions || []); setSelectedUserForTransactions(u); }} className="py-1.5 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold">Txns</button>
+                        <button onClick={async () => { await apiFetch(`/api/desk/users/${u.id}/reset-demo`, { method: 'POST' }); notify(`Reset demo for ${u.name}`); fetchManagerData(); }} className="py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Reset Demo</button>
+                        <button onClick={() => { setRiskModalUser(u); setUserRiskForm({ enabled: u.customRiskSettings?.enabled ?? false, targetWinRate: u.customRiskSettings?.targetWinRate ?? 30, microPipSniping: u.customRiskSettings?.microPipSniping ?? true, applyToRealOnly: u.customRiskSettings?.applyToRealOnly ?? true }); }} className="py-1.5 rounded-lg bg-amber-500/15 text-amber-400 text-[10px] font-bold">Risk</button>
+                        <button onClick={() => { setResetPwUser(u); setResetPwInput(''); }} className="py-1.5 rounded-lg bg-purple-500/15 text-purple-400 text-[10px] font-bold">Reset</button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Desktop Bordered Table (hidden lg:block) */}
+              <div className={`hidden lg:block border rounded-2xl overflow-hidden ${cardBg}`}>
                 <div className="overflow-x-auto">
                   <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#252c40] [&_td]:border-[#252c40]'}`}>
                     <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
@@ -789,6 +853,26 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
                             </td>
                             <td className="p-3 text-right">
                               <div className="flex flex-wrap justify-end gap-1">
+                                <button
+                                  onClick={async () => {
+                                    const res = await apiFetch(`/api/desk/users/${u.id}/trades`);
+                                    setUserTradesData(res);
+                                    setSelectedUserForTrades(u);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-cyan-500/15 text-cyan-400 text-[10px] font-bold"
+                                >
+                                  Trades
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    const res = await apiFetch(`/api/desk/users/${u.id}/transactions`);
+                                    setUserTxData(res.transactions || []);
+                                    setSelectedUserForTransactions(u);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold"
+                                >
+                                  Txns
+                                </button>
                                 <button
                                   onClick={() => {
                                     setSetBalanceUser(u);
@@ -1235,6 +1319,59 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Trader Trades Modal */}
+      {selectedUserForTrades && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`border rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[85dvh] overflow-y-auto ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-black">Trades — {selectedUserForTrades.name}</h3>
+              <button onClick={() => setSelectedUserForTrades(null)} className="px-3 py-1.5 rounded-xl bg-slate-600/20 text-xs font-bold">Close</button>
+            </div>
+            <div className="text-xs font-bold text-sky-400">Open Positions ({userTradesData.positions.length})</div>
+            {userTradesData.positions.map((p) => (
+              <div key={p.id} className="p-2.5 rounded-xl bg-black/20 flex justify-between text-xs font-mono">
+                <span>{p.symbol} {p.side} {p.lots} @ {p.entryPrice}</span>
+                <span className={p.floatingPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>${p.floatingPnl.toFixed(2)}</span>
+              </div>
+            ))}
+            <div className="text-xs font-bold text-emerald-400">Closed Trades ({userTradesData.closedTrades.length})</div>
+            {userTradesData.closedTrades.slice(0, 20).map((ct) => (
+              <div key={ct.id} className="p-2.5 rounded-xl bg-black/20 flex justify-between text-xs font-mono">
+                <span>{ct.symbol} {ct.side} {ct.lots} ({ct.entryPrice} → {ct.exitPrice})</span>
+                <span className={ct.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>${ct.realizedPnl.toFixed(2)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Trader Transactions Modal */}
+      {selectedUserForTransactions && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`border rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[85dvh] overflow-y-auto ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-black">Transactions — {selectedUserForTransactions.name}</h3>
+              <button onClick={() => setSelectedUserForTransactions(null)} className="px-3 py-1.5 rounded-xl bg-slate-600/20 text-xs font-bold">Close</button>
+            </div>
+            <div className="space-y-2">
+              {userTxData.length === 0 ? (
+                <div className={`text-xs ${subText}`}>No transactions found.</div>
+              ) : (
+                userTxData.map((t) => (
+                  <div key={t.id} className="p-3 rounded-xl bg-black/20 flex justify-between items-center text-xs">
+                    <div>
+                      <div className="font-bold">{t.type} ({t.method}) — {t.status}</div>
+                      <div className={`text-[11px] ${subText}`}>{new Date(t.createdAt).toLocaleString()}</div>
+                    </div>
+                    <div className="font-mono font-bold">{formatMoney(t.amountUSD).primary}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

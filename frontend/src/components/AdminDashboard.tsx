@@ -111,6 +111,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [resetPwUser, setResetPwUser] = useState<UserAccount | null>(null);
   const [resetPwInput, setResetPwInput] = useState('');
   const [showCreateUser, setShowCreateUser] = useState(false);
+  const [selectedUserForDetails, setSelectedUserForDetails] = useState<UserAccount | null>(null);
+  const [selectedUserForEdit, setSelectedUserForEdit] = useState<UserAccount | null>(null);
+  const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', country: '', vipLevel: 'STANDARD', leverage: '5000' });
+  const [selectedUserForTrades, setSelectedUserForTrades] = useState<UserAccount | null>(null);
+  const [userTradesData, setUserTradesData] = useState<{ positions: Position[]; closedTrades: any[] }>({ positions: [], closedTrades: [] });
+  const [selectedUserForTransactions, setSelectedUserForTransactions] = useState<UserAccount | null>(null);
+  const [userTxData, setUserTxData] = useState<Transaction[]>([]);
 
   // Create user form
   const [newUserEmail, setNewUserEmail] = useState('');
@@ -170,6 +177,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       apiFetch('/api/desk/support/tickets'),
       apiFetch('/api/desk/security-logs'),
     ]);
+    if (results[0].status === 'rejected' || results[1].status === 'rejected') {
+      const errMsg = String(
+        (results[0].status === 'rejected' && results[0].reason?.message) ||
+          (results[1].status === 'rejected' && results[1].reason?.message) ||
+          ''
+      );
+      if (errMsg.includes('Unauthorized') || errMsg.includes('required')) {
+        onLogout();
+        return;
+      }
+    }
     if (results[0].status === 'fulfilled') setOverview(results[0].value.overview);
     if (results[1].status === 'fulfilled') setUsers(results[1].value.users || []);
     if (results[2].status === 'fulfilled') setTransactions(results[2].value.transactions || []);
@@ -636,14 +654,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           })}
         </div>
 
-        {/* Toast Notification */}
+        {/* Floating Toast Notification */}
         {msg && (
-          <div className="px-4 sm:px-6 pt-3">
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4">
             <div
-              className={`p-3 rounded-xl text-xs font-bold border ${
+              className={`px-4 py-2.5 rounded-full text-xs font-bold border shadow-2xl backdrop-blur-md ${
                 msg.type === 'ok'
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                  : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                  : 'bg-rose-500/20 border-rose-500/40 text-rose-300'
               }`}
             >
               {msg.text}
@@ -755,7 +773,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </form>
               )}
 
-              <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+              {/* Mobile Stacked Cards (lg:hidden) */}
+              <div className="lg:hidden space-y-3">
+                {users
+                  .filter(
+                    (u) =>
+                      !search ||
+                      u.email.toLowerCase().includes(search.toLowerCase()) ||
+                      u.name.toLowerCase().includes(search.toLowerCase()) ||
+                      u.id.toLowerCase().includes(search.toLowerCase())
+                  )
+                  .map((u) => (
+                    <div key={u.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm">{u.name}</div>
+                          <div className={`text-[11px] ${subText}`}>{u.email}</div>
+                          <div className="text-[10px] font-mono text-gray-500">{u.id}</div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
+                          <button
+                            onClick={() => setKycPreviewUser(u)}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
+                            }`}
+                          >
+                            KYC: {u.kycStatus}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-sky-400">Demo Balance</div>
+                          <div className="font-bold">{formatMoney(u.demoBalance).primary}</div>
+                        </div>
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-emerald-400">Real Balance</div>
+                          <div className="font-bold">{formatMoney(u.realBalance).primary}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button onClick={() => setSelectedUserForDetails(u)} className="py-1.5 rounded-lg bg-slate-500/15 text-slate-300 text-[10px] font-bold">Details</button>
+                        <button onClick={() => { setSelectedUserForEdit(u); setEditUserForm({ name: u.name, phone: u.phone || '', country: u.country || '', vipLevel: u.vipLevel, leverage: String(u.leverage || 5000) }); }} className="py-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 text-[10px] font-bold">Edit</button>
+                        <button onClick={() => { setSetBalanceUser(u); setSetDemoInput(String(u.demoBalance)); setSetRealInput(String(u.realBalance)); }} className="py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Set $</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/trades`); setUserTradesData(res); setSelectedUserForTrades(u); }} className="py-1.5 rounded-lg bg-sky-500/15 text-sky-400 text-[10px] font-bold">Trades</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/transactions`); setUserTxData(res.transactions || []); setSelectedUserForTransactions(u); }} className="py-1.5 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold">Txns</button>
+                        <button onClick={() => { setRiskModalUser(u); setUserRiskForm({ enabled: u.customRiskSettings?.enabled ?? false, targetWinRate: u.customRiskSettings?.targetWinRate ?? 30, microPipSniping: u.customRiskSettings?.microPipSniping ?? true, applyToRealOnly: u.customRiskSettings?.applyToRealOnly ?? true }); }} className="py-1.5 rounded-lg bg-amber-500/15 text-amber-400 text-[10px] font-bold">Risk</button>
+                        <button onClick={() => { setResetPwUser(u); setResetPwInput(''); }} className="py-1.5 rounded-lg bg-purple-500/15 text-purple-400 text-[10px] font-bold">Reset</button>
+                        {u.role !== 'ADMIN' && (
+                          <button onClick={async () => { if (!window.confirm(`Delete ${u.email}?`)) return; await apiFetch(`/api/desk/users/${u.id}`, { method: 'DELETE' }); fetchAdminData(); }} className="py-1.5 rounded-lg bg-rose-500/15 text-rose-400 text-[10px] font-bold">Delete</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Desktop Bordered Table (hidden lg:block) */}
+              <div className={`hidden lg:block border rounded-2xl overflow-hidden ${cardBg}`}>
                 <div className="overflow-x-auto">
                   <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
                     <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
@@ -849,6 +924,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </td>
                             <td className="p-3 text-right">
                               <div className="flex flex-wrap justify-end gap-1">
+                                <button
+                                  onClick={() => setSelectedUserForDetails(u)}
+                                  className="px-2 py-1 rounded-lg bg-slate-500/15 text-slate-300 text-[10px] font-bold hover:bg-slate-500/25"
+                                >
+                                  Details
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setSelectedUserForEdit(u);
+                                    setEditUserForm({
+                                      name: u.name,
+                                      phone: u.phone || '',
+                                      country: u.country || '',
+                                      vipLevel: u.vipLevel,
+                                      leverage: String(u.leverage || 5000),
+                                    });
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-indigo-500/15 text-indigo-400 text-[10px] font-bold hover:bg-indigo-500/25"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    const res = await apiFetch(`/api/desk/users/${u.id}/trades`);
+                                    setUserTradesData(res);
+                                    setSelectedUserForTrades(u);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-cyan-500/15 text-cyan-400 text-[10px] font-bold hover:bg-cyan-500/25"
+                                >
+                                  Trades
+                                </button>
+                                <button
+                                  onClick={async () => {
+                                    const res = await apiFetch(`/api/desk/users/${u.id}/transactions`);
+                                    setUserTxData(res.transactions || []);
+                                    setSelectedUserForTransactions(u);
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold hover:bg-teal-500/25"
+                                >
+                                  Txns
+                                </button>
                                 <button
                                   onClick={() => {
                                     setSetBalanceUser(u);
@@ -951,7 +1067,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             return (
               <div className="space-y-4">
                 {/* Month-wise Transaction Tracking Table */}
-                <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+                {/* Mobile Stacked Cards (lg:hidden) */}
+              <div className="lg:hidden space-y-3">
+                {users
+                  .filter(
+                    (u) =>
+                      !search ||
+                      u.email.toLowerCase().includes(search.toLowerCase()) ||
+                      u.name.toLowerCase().includes(search.toLowerCase()) ||
+                      u.id.toLowerCase().includes(search.toLowerCase())
+                  )
+                  .map((u) => (
+                    <div key={u.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm">{u.name}</div>
+                          <div className={`text-[11px] ${subText}`}>{u.email}</div>
+                          <div className="text-[10px] font-mono text-gray-500">{u.id}</div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
+                          <button
+                            onClick={() => setKycPreviewUser(u)}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
+                            }`}
+                          >
+                            KYC: {u.kycStatus}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-sky-400">Demo Balance</div>
+                          <div className="font-bold">{formatMoney(u.demoBalance).primary}</div>
+                        </div>
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-emerald-400">Real Balance</div>
+                          <div className="font-bold">{formatMoney(u.realBalance).primary}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button onClick={() => setSelectedUserForDetails(u)} className="py-1.5 rounded-lg bg-slate-500/15 text-slate-300 text-[10px] font-bold">Details</button>
+                        <button onClick={() => { setSelectedUserForEdit(u); setEditUserForm({ name: u.name, phone: u.phone || '', country: u.country || '', vipLevel: u.vipLevel, leverage: String(u.leverage || 5000) }); }} className="py-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 text-[10px] font-bold">Edit</button>
+                        <button onClick={() => { setSetBalanceUser(u); setSetDemoInput(String(u.demoBalance)); setSetRealInput(String(u.realBalance)); }} className="py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Set $</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/trades`); setUserTradesData(res); setSelectedUserForTrades(u); }} className="py-1.5 rounded-lg bg-sky-500/15 text-sky-400 text-[10px] font-bold">Trades</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/transactions`); setUserTxData(res.transactions || []); setSelectedUserForTransactions(u); }} className="py-1.5 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold">Txns</button>
+                        <button onClick={() => { setRiskModalUser(u); setUserRiskForm({ enabled: u.customRiskSettings?.enabled ?? false, targetWinRate: u.customRiskSettings?.targetWinRate ?? 30, microPipSniping: u.customRiskSettings?.microPipSniping ?? true, applyToRealOnly: u.customRiskSettings?.applyToRealOnly ?? true }); }} className="py-1.5 rounded-lg bg-amber-500/15 text-amber-400 text-[10px] font-bold">Risk</button>
+                        <button onClick={() => { setResetPwUser(u); setResetPwInput(''); }} className="py-1.5 rounded-lg bg-purple-500/15 text-purple-400 text-[10px] font-bold">Reset</button>
+                        {u.role !== 'ADMIN' && (
+                          <button onClick={async () => { if (!window.confirm(`Delete ${u.email}?`)) return; await apiFetch(`/api/desk/users/${u.id}`, { method: 'DELETE' }); fetchAdminData(); }} className="py-1.5 rounded-lg bg-rose-500/15 text-rose-400 text-[10px] font-bold">Delete</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Desktop Bordered Table (hidden lg:block) */}
+              <div className={`hidden lg:block border rounded-2xl overflow-hidden ${cardBg}`}>
                   <div className={`px-4 py-3 border-b flex items-center justify-between ${isLight ? 'border-slate-200' : 'border-[#262c3e]'}`}>
                     <h3 className="text-sm font-black">Month-Wise Transaction Tracking</h3>
                     {cfStart && (
@@ -1039,7 +1212,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+                {/* Mobile Stacked Cards (lg:hidden) */}
+              <div className="lg:hidden space-y-3">
+                {users
+                  .filter(
+                    (u) =>
+                      !search ||
+                      u.email.toLowerCase().includes(search.toLowerCase()) ||
+                      u.name.toLowerCase().includes(search.toLowerCase()) ||
+                      u.id.toLowerCase().includes(search.toLowerCase())
+                  )
+                  .map((u) => (
+                    <div key={u.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm">{u.name}</div>
+                          <div className={`text-[11px] ${subText}`}>{u.email}</div>
+                          <div className="text-[10px] font-mono text-gray-500">{u.id}</div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
+                          <button
+                            onClick={() => setKycPreviewUser(u)}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
+                            }`}
+                          >
+                            KYC: {u.kycStatus}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-sky-400">Demo Balance</div>
+                          <div className="font-bold">{formatMoney(u.demoBalance).primary}</div>
+                        </div>
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-emerald-400">Real Balance</div>
+                          <div className="font-bold">{formatMoney(u.realBalance).primary}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button onClick={() => setSelectedUserForDetails(u)} className="py-1.5 rounded-lg bg-slate-500/15 text-slate-300 text-[10px] font-bold">Details</button>
+                        <button onClick={() => { setSelectedUserForEdit(u); setEditUserForm({ name: u.name, phone: u.phone || '', country: u.country || '', vipLevel: u.vipLevel, leverage: String(u.leverage || 5000) }); }} className="py-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 text-[10px] font-bold">Edit</button>
+                        <button onClick={() => { setSetBalanceUser(u); setSetDemoInput(String(u.demoBalance)); setSetRealInput(String(u.realBalance)); }} className="py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Set $</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/trades`); setUserTradesData(res); setSelectedUserForTrades(u); }} className="py-1.5 rounded-lg bg-sky-500/15 text-sky-400 text-[10px] font-bold">Trades</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/transactions`); setUserTxData(res.transactions || []); setSelectedUserForTransactions(u); }} className="py-1.5 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold">Txns</button>
+                        <button onClick={() => { setRiskModalUser(u); setUserRiskForm({ enabled: u.customRiskSettings?.enabled ?? false, targetWinRate: u.customRiskSettings?.targetWinRate ?? 30, microPipSniping: u.customRiskSettings?.microPipSniping ?? true, applyToRealOnly: u.customRiskSettings?.applyToRealOnly ?? true }); }} className="py-1.5 rounded-lg bg-amber-500/15 text-amber-400 text-[10px] font-bold">Risk</button>
+                        <button onClick={() => { setResetPwUser(u); setResetPwInput(''); }} className="py-1.5 rounded-lg bg-purple-500/15 text-purple-400 text-[10px] font-bold">Reset</button>
+                        {u.role !== 'ADMIN' && (
+                          <button onClick={async () => { if (!window.confirm(`Delete ${u.email}?`)) return; await apiFetch(`/api/desk/users/${u.id}`, { method: 'DELETE' }); fetchAdminData(); }} className="py-1.5 rounded-lg bg-rose-500/15 text-rose-400 text-[10px] font-bold">Delete</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Desktop Bordered Table (hidden lg:block) */}
+              <div className={`hidden lg:block border rounded-2xl overflow-hidden ${cardBg}`}>
                   <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
                     <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
                       <tr>
@@ -1402,7 +1632,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </form>
 
-              <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+              {/* Mobile Stacked Cards (lg:hidden) */}
+              <div className="lg:hidden space-y-3">
+                {users
+                  .filter(
+                    (u) =>
+                      !search ||
+                      u.email.toLowerCase().includes(search.toLowerCase()) ||
+                      u.name.toLowerCase().includes(search.toLowerCase()) ||
+                      u.id.toLowerCase().includes(search.toLowerCase())
+                  )
+                  .map((u) => (
+                    <div key={u.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm">{u.name}</div>
+                          <div className={`text-[11px] ${subText}`}>{u.email}</div>
+                          <div className="text-[10px] font-mono text-gray-500">{u.id}</div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
+                          <button
+                            onClick={() => setKycPreviewUser(u)}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
+                            }`}
+                          >
+                            KYC: {u.kycStatus}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-sky-400">Demo Balance</div>
+                          <div className="font-bold">{formatMoney(u.demoBalance).primary}</div>
+                        </div>
+                        <div className="p-2 rounded-xl bg-black/20">
+                          <div className="text-[10px] text-emerald-400">Real Balance</div>
+                          <div className="font-bold">{formatMoney(u.realBalance).primary}</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <button onClick={() => setSelectedUserForDetails(u)} className="py-1.5 rounded-lg bg-slate-500/15 text-slate-300 text-[10px] font-bold">Details</button>
+                        <button onClick={() => { setSelectedUserForEdit(u); setEditUserForm({ name: u.name, phone: u.phone || '', country: u.country || '', vipLevel: u.vipLevel, leverage: String(u.leverage || 5000) }); }} className="py-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 text-[10px] font-bold">Edit</button>
+                        <button onClick={() => { setSetBalanceUser(u); setSetDemoInput(String(u.demoBalance)); setSetRealInput(String(u.realBalance)); }} className="py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">Set $</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/trades`); setUserTradesData(res); setSelectedUserForTrades(u); }} className="py-1.5 rounded-lg bg-sky-500/15 text-sky-400 text-[10px] font-bold">Trades</button>
+                        <button onClick={async () => { const res = await apiFetch(`/api/desk/users/${u.id}/transactions`); setUserTxData(res.transactions || []); setSelectedUserForTransactions(u); }} className="py-1.5 rounded-lg bg-teal-500/15 text-teal-400 text-[10px] font-bold">Txns</button>
+                        <button onClick={() => { setRiskModalUser(u); setUserRiskForm({ enabled: u.customRiskSettings?.enabled ?? false, targetWinRate: u.customRiskSettings?.targetWinRate ?? 30, microPipSniping: u.customRiskSettings?.microPipSniping ?? true, applyToRealOnly: u.customRiskSettings?.applyToRealOnly ?? true }); }} className="py-1.5 rounded-lg bg-amber-500/15 text-amber-400 text-[10px] font-bold">Risk</button>
+                        <button onClick={() => { setResetPwUser(u); setResetPwInput(''); }} className="py-1.5 rounded-lg bg-purple-500/15 text-purple-400 text-[10px] font-bold">Reset</button>
+                        {u.role !== 'ADMIN' && (
+                          <button onClick={async () => { if (!window.confirm(`Delete ${u.email}?`)) return; await apiFetch(`/api/desk/users/${u.id}`, { method: 'DELETE' }); fetchAdminData(); }} className="py-1.5 rounded-lg bg-rose-500/15 text-rose-400 text-[10px] font-bold">Delete</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+              </div>
+
+              {/* Desktop Bordered Table (hidden lg:block) */}
+              <div className={`hidden lg:block border rounded-2xl overflow-hidden ${cardBg}`}>
                 <table className="w-full text-left text-xs">
                   <thead className={`text-[11px] uppercase border-b ${isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#121622] border-[#262c3e] text-gray-400'}`}>
                     <tr>
@@ -1690,6 +1977,154 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Complete User Details Modal */}
+      {selectedUserForDetails && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`border rounded-3xl p-6 max-w-lg w-full space-y-4 max-h-[85dvh] overflow-y-auto ${cardBg}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black">Trader Profile — {selectedUserForDetails.name}</h3>
+              <button onClick={() => setSelectedUserForDetails(null)} className="text-xs font-bold text-slate-400 hover:text-white">✕</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div><span className={subText}>ID:</span> <div className="font-mono">{selectedUserForDetails.id}</div></div>
+              <div><span className={subText}>Email:</span> <div>{selectedUserForDetails.email}</div></div>
+              <div><span className={subText}>Phone:</span> <div>{selectedUserForDetails.phone || 'N/A'}</div></div>
+              <div><span className={subText}>Country:</span> <div>{selectedUserForDetails.country}</div></div>
+              <div><span className={subText}>VIP / Leverage:</span> <div>{selectedUserForDetails.vipLevel} • 1:{selectedUserForDetails.leverage}</div></div>
+              <div><span className={subText}>KYC Status:</span> <div className="font-bold">{selectedUserForDetails.kycStatus}</div></div>
+              <div><span className={subText}>Demo Balance:</span> <div className="font-mono text-sky-400">{formatMoney(selectedUserForDetails.demoBalance).primary}</div></div>
+              <div><span className={subText}>Real Balance:</span> <div className="font-mono text-emerald-400 font-bold">{formatMoney(selectedUserForDetails.realBalance).primary}</div></div>
+            </div>
+            <div className="flex justify-end">
+              <button onClick={() => setSelectedUserForDetails(null)} className="px-4 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit User Modal */}
+      {selectedUserForEdit && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await apiFetch(`/api/desk/users/${selectedUserForEdit.id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  name: editUserForm.name,
+                  phone: editUserForm.phone,
+                  country: editUserForm.country,
+                  vipLevel: editUserForm.vipLevel,
+                  leverage: Number(editUserForm.leverage),
+                }),
+              });
+              notify(`Updated profile for ${editUserForm.name}`);
+              setSelectedUserForEdit(null);
+              fetchAdminData();
+            }}
+            className={`border rounded-3xl p-6 max-w-md w-full space-y-3 ${cardBg}`}
+          >
+            <h3 className="text-base font-black">Edit Trader — {selectedUserForEdit.email}</h3>
+            <input required placeholder="Full Name" value={editUserForm.name} onChange={(e) => setEditUserForm({ ...editUserForm, name: e.target.value })} className={`${inputCls} w-full`} />
+            <input placeholder="Phone" value={editUserForm.phone} onChange={(e) => setEditUserForm({ ...editUserForm, phone: e.target.value })} className={`${inputCls} w-full`} />
+            <input placeholder="Country" value={editUserForm.country} onChange={(e) => setEditUserForm({ ...editUserForm, country: e.target.value })} className={`${inputCls} w-full`} />
+            <div className="grid grid-cols-2 gap-2">
+              <select value={editUserForm.vipLevel} onChange={(e) => setEditUserForm({ ...editUserForm, vipLevel: e.target.value })} className={inputCls}>
+                <option value="STANDARD">STANDARD</option>
+                <option value="PRO">PRO</option>
+                <option value="VIP">VIP</option>
+              </select>
+              <input type="number" min={1} max={5000} value={editUserForm.leverage} onChange={(e) => setEditUserForm({ ...editUserForm, leverage: e.target.value })} className={inputCls} />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setSelectedUserForEdit(null)} className="px-4 py-2 rounded-xl bg-slate-600/20 text-xs font-bold">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Trader Trades Drawer Modal */}
+      {selectedUserForTrades && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`border rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[85dvh] overflow-y-auto ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-black">Trades — {selectedUserForTrades.name}</h3>
+              <div className="flex gap-2">
+                <button
+                  onClick={async () => {
+                    if (!window.confirm(`Clear ALL trades for ${selectedUserForTrades.email}?`)) return;
+                    await apiFetch(`/api/desk/users/${selectedUserForTrades.id}/trades`, { method: 'DELETE' });
+                    setUserTradesData({ positions: [], closedTrades: [] });
+                    notify('Cleared trader trades.');
+                    fetchAdminData();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-bold"
+                >
+                  Clear All Trades
+                </button>
+                <button onClick={() => setSelectedUserForTrades(null)} className="px-3 py-1.5 rounded-xl bg-slate-600/20 text-xs font-bold">Close</button>
+              </div>
+            </div>
+            <div className="text-xs font-bold text-sky-400">Open Positions ({userTradesData.positions.length})</div>
+            {userTradesData.positions.map((p) => (
+              <div key={p.id} className="p-2.5 rounded-xl bg-black/20 flex justify-between text-xs font-mono">
+                <span>{p.symbol} {p.side} {p.lots} @ {p.entryPrice}</span>
+                <span className={p.floatingPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>${p.floatingPnl.toFixed(2)}</span>
+              </div>
+            ))}
+            <div className="text-xs font-bold text-emerald-400">Closed Trades ({userTradesData.closedTrades.length})</div>
+            {userTradesData.closedTrades.slice(0, 20).map((ct) => (
+              <div key={ct.id} className="p-2.5 rounded-xl bg-black/20 flex justify-between text-xs font-mono">
+                <span>{ct.symbol} {ct.side} {ct.lots} ({ct.entryPrice} → {ct.exitPrice})</span>
+                <span className={ct.realizedPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}>${ct.realizedPnl.toFixed(2)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Trader Transactions Modal */}
+      {selectedUserForTransactions && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className={`border rounded-3xl p-6 max-w-2xl w-full space-y-4 max-h-[85dvh] overflow-y-auto ${cardBg}`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-black">Transactions — {selectedUserForTransactions.name}</h3>
+              <div className="flex gap-2">
+                <button
+                  onClick={async () => {
+                    if (!window.confirm(`Clear ALL deposits for ${selectedUserForTransactions.email}?`)) return;
+                    await apiFetch(`/api/desk/users/${selectedUserForTransactions.id}/deposits`, { method: 'DELETE' });
+                    setUserTxData((prev) => prev.filter((t) => t.type !== 'DEPOSIT'));
+                    notify('Cleared trader deposits.');
+                    fetchAdminData();
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-bold"
+                >
+                  Clear Deposits
+                </button>
+                <button onClick={() => setSelectedUserForTransactions(null)} className="px-3 py-1.5 rounded-xl bg-slate-600/20 text-xs font-bold">Close</button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {userTxData.length === 0 ? (
+                <div className={`text-xs ${subText}`}>No transactions found.</div>
+              ) : (
+                userTxData.map((t) => (
+                  <div key={t.id} className="p-3 rounded-xl bg-black/20 flex justify-between items-center text-xs">
+                    <div>
+                      <div className="font-bold">{t.type} ({t.method}) — {t.status}</div>
+                      <div className={`text-[11px] ${subText}`}>{new Date(t.createdAt).toLocaleString()}</div>
+                    </div>
+                    <div className="font-mono font-bold">{formatMoney(t.amountUSD).primary}</div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

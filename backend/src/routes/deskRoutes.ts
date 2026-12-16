@@ -115,6 +115,41 @@ export function createDeskRoutes(
     }
   });
 
+  router.patch('/users/:id', requireAuth, requireDeskRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json({ user: broker.updateUserByDesk(actor, String(req.params.id), req.body) });
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  router.get('/users/:id/trades', requireAuth, requireDeskRole, (req, res) => {
+    res.json(broker.getUserTradesByDesk(String(req.params.id)));
+  });
+
+  router.get('/users/:id/transactions', requireAuth, requireDeskRole, (req, res) => {
+    res.json({ transactions: broker.getUserTransactionsByDesk(String(req.params.id)) });
+  });
+
+  router.delete('/users/:id/trades', requireAuth, requireAdminRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json(broker.clearUserTradesByAdmin(actor, String(req.params.id)));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
+  router.delete('/users/:id/deposits', requireAuth, requireAdminRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json(broker.clearUserDepositsByAdmin(actor, String(req.params.id)));
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.delete('/transactions/:id', requireAuth, requireAdminRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;

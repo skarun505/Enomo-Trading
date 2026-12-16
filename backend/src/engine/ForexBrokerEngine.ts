@@ -1499,6 +1499,71 @@ export class ForexBrokerEngine extends EventEmitter {
     return this.sanitizeUser(user);
   }
 
+  public updateUserByDesk(
+    actor: UserAccount,
+    targetUserId: string,
+    updates: { name?: string; phone?: string; country?: string; vipLevel?: VipLevel; leverage?: number }
+  ) {
+    const user = this.users.get(targetUserId);
+    if (!user) throw new Error('User not found.');
+    if (updates.name !== undefined) user.name = securityFirewall.sanitizeString(updates.name) || user.name;
+    if (updates.phone !== undefined) user.phone = securityFirewall.sanitizeString(updates.phone);
+    if (updates.country !== undefined) user.country = securityFirewall.sanitizeString(updates.country) || user.country;
+    if (updates.vipLevel && ['STANDARD', 'PRO', 'VIP'].includes(updates.vipLevel)) {
+      user.vipLevel = updates.vipLevel;
+    }
+    if (updates.leverage && Number(updates.leverage) >= 1) {
+      user.leverage = Math.min(5000, Math.max(1, Number(updates.leverage)));
+    }
+    this.saveUsers();
+    this.addAuditLog(actor, 'UPDATE_USER', `Updated profile metadata for ${user.email}`, user.id);
+    return this.sanitizeUser(user);
+  }
+
+  public getUserTradesByDesk(targetUserId: string) {
+    return {
+      positions: Array.from(this.positions.values()).filter((p) => p.userId === targetUserId),
+      closedTrades: this.closedTrades.filter((t) => t.userId === targetUserId),
+    };
+  }
+
+  public getUserTransactionsByDesk(targetUserId: string) {
+    return this.transactions.filter((t) => t.userId === targetUserId);
+  }
+
+  public clearUserTradesByAdmin(actor: UserAccount, targetUserId: string) {
+    const user = this.users.get(targetUserId);
+    if (!user) throw new Error('User not found.');
+    for (const pos of Array.from(this.positions.values())) {
+      if (pos.userId === targetUserId) {
+        this.positions.delete(pos.id);
+        deleteRecordFromSupabase('fx_positions', pos.id);
+      }
+    }
+    const removedClosed = this.closedTrades.filter((t) => t.userId === targetUserId);
+    this.closedTrades = this.closedTrades.filter((t) => t.userId !== targetUserId);
+    for (const ct of removedClosed) {
+      deleteRecordFromSupabase('fx_closed_trades', ct.id);
+    }
+    this.savePositions();
+    this.saveClosedTrades();
+    this.addAuditLog(actor, 'CLEAR_USER_TRADES', `Cleared all trades for ${user.email}`, user.id);
+    return { ok: true };
+  }
+
+  public clearUserDepositsByAdmin(actor: UserAccount, targetUserId: string) {
+    const user = this.users.get(targetUserId);
+    if (!user) throw new Error('User not found.');
+    const removed = this.transactions.filter((t) => t.userId === targetUserId && t.type === 'DEPOSIT');
+    this.transactions = this.transactions.filter((t) => !(t.userId === targetUserId && t.type === 'DEPOSIT'));
+    for (const tx of removed) {
+      deleteRecordFromSupabase('fx_transactions', tx.id);
+    }
+    this.saveTransactions();
+    this.addAuditLog(actor, 'CLEAR_USER_DEPOSITS', `Cleared ${removed.length} deposits for ${user.email}`, user.id);
+    return { ok: true };
+  }
+
   public deleteCouponByDesk(actor: UserAccount, id: string) {
     const idx = this.coupons.findIndex((c) => c.id === id);
     if (idx === -1) throw new Error('Coupon not found.');
