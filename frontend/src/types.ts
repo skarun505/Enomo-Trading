@@ -217,6 +217,8 @@ export interface DepositPaymentSettings {
   accountType: string;
   instructions: string;
   minDepositUSD: number;
+  minWithdrawalUSD?: number;
+  cryptoTrc20Address?: string;
 }
 
 export interface RiskConfig {

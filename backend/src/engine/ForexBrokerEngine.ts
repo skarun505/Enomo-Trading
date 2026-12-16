@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
 import { securityFirewall } from '../security/SecurityFirewall.js';
-import { deleteRecordFromSupabase, syncRecordToSupabase } from '../db/supabase.js';
+import { deleteRecordFromSupabase, fetchTableFromSupabase, syncRecordToSupabase } from '../db/supabase.js';
 import { emailService } from '../services/EmailService.js';
 import {
   AccountMetrics,
@@ -94,6 +94,7 @@ export class ForexBrokerEngine extends EventEmitter {
     }
     this.loadAll();
     this.seedDefaultsIfEmpty();
+    this.hydrateFromSupabase().catch(() => {});
     this.market.setSpreadMarkupPips(this.riskConfig.spreadMarkupPips);
     this.market.on('ticks', (quotes: TickQuote[]) => this.onMarketTicks(quotes));
   }
@@ -163,23 +164,99 @@ export class ForexBrokerEngine extends EventEmitter {
       });
     }
   }
+  private async hydrateFromSupabase() {
+    const [sbUsers, sbPositions, sbClosed, sbTx, sbLogs] = await Promise.all([
+      fetchTableFromSupabase<UserAccount>('fx_users'),
+      fetchTableFromSupabase<Position>('fx_positions'),
+      fetchTableFromSupabase<ClosedTrade>('fx_closed_trades'),
+      fetchTableFromSupabase<Transaction>('fx_transactions'),
+      fetchTableFromSupabase<AuditLog>('fx_audit_logs'),
+    ]);
+    if (sbUsers.length > 0) {
+      for (const u of sbUsers) {
+        this.users.set(u.id, u);
+      }
+      this.writeJson('users.json', Array.from(this.users.values()));
+    }
+    if (sbPositions.length > 0) {
+      for (const p of sbPositions) {
+        this.positions.set(p.id, p);
+      }
+      this.writeJson('positions.json', Array.from(this.positions.values()));
+    }
+    if (sbClosed.length > 0) {
+      this.closedTrades = sbClosed.sort((a, b) => b.closedAt - a.closedAt).slice(0, 1000);
+      this.writeJson('closed_trades.json', this.closedTrades);
+    }
+    if (sbTx.length > 0) {
+      this.transactions = sbTx.sort((a, b) => b.createdAt - a.createdAt);
+      this.writeJson('transactions.json', this.transactions);
+    }
+    if (sbLogs.length > 0) {
+      const validLogs = sbLogs.filter((l: any) => l && l.id && l.action && l.action !== 'SUPABASE_KEEPALIVE');
+      if (validLogs.length > 0) {
+        this.auditLogs = validLogs.sort((a, b) => b.timestamp - a.timestamp).slice(0, 1000);
+        this.writeJson('audit_logs.json', this.auditLogs);
+      }
+    }
+  }
+
   private savePositions() {
-    this.writeJson('positions.json', Array.from(this.positions.values()));
+    const arr = Array.from(this.positions.values());
+    this.writeJson('positions.json', arr);
+    for (const p of arr) {
+      syncRecordToSupabase('fx_positions', p.id, {
+        user_id: p.userId,
+        symbol: p.symbol,
+        side: p.side,
+        lots: p.lots,
+        entry_price: p.entryPrice,
+        payload: p,
+      });
+    }
   }
   private savePendingOrders() {
     this.writeJson('pending_orders.json', Array.from(this.pendingOrders.values()));
   }
   private saveClosedTrades() {
-    this.writeJson('closed_trades.json', this.closedTrades.slice(0, 1000));
+    const slice = this.closedTrades.slice(0, 1000);
+    this.writeJson('closed_trades.json', slice);
+    const latest = slice[0];
+    if (latest) {
+      syncRecordToSupabase('fx_closed_trades', latest.id, {
+        user_id: latest.userId,
+        symbol: latest.symbol,
+        realized_pnl: latest.realizedPnl,
+        payload: latest,
+      });
+    }
   }
   private saveTransactions() {
     this.writeJson('transactions.json', this.transactions);
+    for (const t of this.transactions.slice(0, 50)) {
+      syncRecordToSupabase('fx_transactions', t.id, {
+        user_id: t.userId,
+        type: t.type,
+        amount_usd: t.amountUSD,
+        status: t.status,
+        payload: t,
+      });
+    }
   }
   private saveCoupons() {
     this.writeJson('coupons.json', this.coupons);
   }
   private saveAuditLogs() {
-    this.writeJson('audit_logs.json', this.auditLogs.slice(0, 1000));
+    const slice = this.auditLogs.slice(0, 1000);
+    this.writeJson('audit_logs.json', slice);
+    const latest = slice[0];
+    if (latest) {
+      syncRecordToSupabase('fx_audit_logs', latest.id, {
+        actor_id: latest.actorId,
+        action: latest.action,
+        payload: latest,
+      });
+    }
   }
 
   private addAuditLog(
@@ -780,6 +857,7 @@ export class ForexBrokerEngine extends EventEmitter {
       this.refreshPositionPnl(pos, inst, quote);
     } else {
       this.positions.delete(pos.id);
+      deleteRecordFromSupabase('fx_positions', pos.id);
     }
 
     this.closedTrades.unshift(closed);
@@ -1379,6 +1457,7 @@ export class ForexBrokerEngine extends EventEmitter {
     if (idx === -1) throw new Error('Transaction not found.');
     const [removed] = this.transactions.splice(idx, 1);
     this.saveTransactions();
+    deleteRecordFromSupabase('fx_transactions', txId);
     this.addAuditLog(actor, 'DELETE_TRANSACTION', `Deleted tx ${removed.id} (${removed.userEmail})`, removed.userId);
     return { ok: true };
   }

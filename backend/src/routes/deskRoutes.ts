@@ -266,5 +266,20 @@ export function createDeskRoutes(
     }
   });
 
+  router.post('/support/tickets/:id/reply', requireAuth, requireDeskRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json({
+        ticket: support.replyToTicket(
+          String(req.params.id),
+          { id: actor.id, name: actor.name, role: actor.role },
+          req.body.text
+        ),
+      });
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   return router;
 }

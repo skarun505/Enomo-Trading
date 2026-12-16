@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { SupportTicket, SupportTicketCategory, SupportTicketStatus, UserRole } from '../types.js';
-import { syncRecordToSupabase } from '../db/supabase.js';
+import { fetchTableFromSupabase, syncRecordToSupabase } from '../db/supabase.js';
 import { securityFirewall } from '../security/SecurityFirewall.js';
 
 export class SupportManager {
@@ -14,6 +14,15 @@ export class SupportManager {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     this.filePath = path.join(dir, 'support_tickets.json');
     this.load();
+    this.hydrateFromSupabase().catch(() => {});
+  }
+
+  private async hydrateFromSupabase() {
+    const sbTickets = await fetchTableFromSupabase<SupportTicket>('fx_support_tickets');
+    if (sbTickets.length > 0) {
+      this.tickets = sbTickets.sort((a, b) => b.updatedAt - a.updatedAt);
+      this.save();
+    }
   }
 
   private load() {

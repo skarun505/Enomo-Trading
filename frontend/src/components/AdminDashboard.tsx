@@ -81,6 +81,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [paymentSettings, setPaymentSettings] = useState<DepositPaymentSettings | null>(null);
   const [coupons, setCoupons] = useState<PromoCoupon[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [ticketReply, setTicketReply] = useState<Record<string, string>>({});
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [securityLogs, setSecurityLogs] = useState<any[]>([]);
 
@@ -1347,28 +1348,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {activeTab === 'SUPPORT' && (
             <div className="space-y-3">
               {tickets.map((t) => (
-                <div key={t.id} className={`border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
-                  <div>
-                    <div className="font-bold text-sm">{t.subject}</div>
-                    <div className={`text-xs ${subText}`}>{t.userEmail} • {t.category} • {new Date(t.createdAt).toLocaleString()}</div>
-                    <div className="text-xs mt-1">{t.messages?.[t.messages.length - 1]?.text || ''}</div>
+                <div key={t.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="font-bold text-sm">{t.subject}</div>
+                      <div className={`text-xs ${subText}`}>{t.userEmail} • {t.category} • {new Date(t.createdAt).toLocaleString()}</div>
+                    </div>
+                    <select
+                      value={t.status}
+                      onChange={async (e) => {
+                        await apiFetch(`/api/desk/support/tickets/${t.id}/status`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ status: e.target.value }),
+                        });
+                        fetchAdminData();
+                      }}
+                      className={inputCls}
+                    >
+                      <option value="OPEN">OPEN</option>
+                      <option value="IN_PROGRESS">IN_PROGRESS</option>
+                      <option value="RESOLVED">RESOLVED</option>
+                      <option value="CLOSED">CLOSED</option>
+                    </select>
                   </div>
-                  <select
-                    value={t.status}
-                    onChange={async (e) => {
-                      await apiFetch(`/api/desk/support/tickets/${t.id}/status`, {
-                        method: 'PATCH',
-                        body: JSON.stringify({ status: e.target.value }),
-                      });
-                      fetchAdminData();
-                    }}
-                    className={inputCls}
-                  >
-                    <option value="OPEN">OPEN</option>
-                    <option value="IN_PROGRESS">IN_PROGRESS</option>
-                    <option value="RESOLVED">RESOLVED</option>
-                    <option value="CLOSED">CLOSED</option>
-                  </select>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {t.messages?.map((m) => (
+                      <div key={m.id} className={`text-xs p-2 rounded-lg ${isLight ? 'bg-slate-50' : 'bg-[#0e121b]'}`}>
+                        <span className="font-bold text-emerald-400">{m.senderName} ({m.senderRole}): </span>
+                        <span>{m.text}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={ticketReply[t.id] || ''}
+                      onChange={(e) => setTicketReply({ ...ticketReply, [t.id]: e.target.value })}
+                      placeholder="Reply to trader..."
+                      className={`${inputCls} flex-1`}
+                    />
+                    <button
+                      onClick={async () => {
+                        const text = (ticketReply[t.id] || '').trim();
+                        if (!text) return;
+                        await apiFetch(`/api/desk/support/tickets/${t.id}/reply`, {
+                          method: 'POST',
+                          body: JSON.stringify({ text }),
+                        });
+                        setTicketReply({ ...ticketReply, [t.id]: '' });
+                        notify('Support reply sent.');
+                        fetchAdminData();
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black"
+                    >
+                      Reply
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

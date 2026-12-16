@@ -33,6 +33,18 @@ export async function deleteRecordFromSupabase(table: string, id: string) {
   }
 }
 
+export async function fetchTableFromSupabase<T = any>(table: string): Promise<T[]> {
+  const sb = getSupabaseClient();
+  if (!sb) return [];
+  try {
+    const { data, error } = await sb.from(table).select('payload');
+    if (error || !data) return [];
+    return data.map((row: any) => row.payload).filter(Boolean) as T[];
+  } catch {
+    return [];
+  }
+}
+
 export async function checkSupabaseHealth(): Promise<{ connected: boolean; url?: string }> {
   const sb = getSupabaseClient();
   if (!sb) return { connected: false };
