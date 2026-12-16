@@ -21,6 +21,7 @@ export function attachWebSocketHub(
   });
 
   broker.on('tick_broadcast', (quotes) => {
+    if (wss.clients.size === 0) return;
     const payload = JSON.stringify({ type: 'ticks', quotes });
     for (const client of wss.clients) {
       if (client.readyState === WebSocket.OPEN) {

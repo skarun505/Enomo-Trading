@@ -132,6 +132,10 @@ export function createDeskRoutes(
     res.json({ transactions: broker.getUserTransactionsByDesk(String(req.params.id)) });
   });
 
+  router.get('/users/:id/kyc-doc', requireAuth, requireDeskRole, (req, res) => {
+    res.json({ kycDocImage: broker.getUserKycDoc(String(req.params.id)) });
+  });
+
   router.delete('/users/:id/trades', requireAuth, requireAdminRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;
@@ -161,6 +165,10 @@ export function createDeskRoutes(
 
   router.get('/transactions', requireAuth, requireDeskRole, (_req, res) => {
     res.json({ transactions: broker.getAllTransactions() });
+  });
+
+  router.get('/transactions/:id/proof', requireAuth, requireDeskRole, (req, res) => {
+    res.json({ paymentScreenshot: broker.getTransactionProof(String(req.params.id)) });
   });
 
   router.post('/transactions/:id/review', requireAuth, requireDeskRole, (req, res) => {

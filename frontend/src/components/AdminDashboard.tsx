@@ -204,10 +204,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setIsLoading(false);
   };
 
+  const openKycPreview = async (u: UserAccount) => {
+    setKycPreviewUser(u);
+    if (u.hasKycDoc && !u.kycDocImage) {
+      try {
+        const res = await apiFetch<{ kycDocImage: string | null }>(`/api/desk/users/${u.id}/kyc-doc`);
+        if (res.kycDocImage) {
+          setKycPreviewUser((prev) => (prev && prev.id === u.id ? { ...prev, kycDocImage: res.kycDocImage! } : prev));
+        }
+      } catch {}
+    }
+  };
+
+  const openTxProof = async (t: Transaction) => {
+    setTxProofPreview(t);
+    if (t.hasProof && !t.paymentScreenshot) {
+      try {
+        const res = await apiFetch<{ paymentScreenshot: string | null }>(`/api/desk/transactions/${t.id}/proof`);
+        if (res.paymentScreenshot) {
+          setTxProofPreview((prev) => (prev && prev.id === t.id ? { ...prev, paymentScreenshot: res.paymentScreenshot! } : prev));
+        }
+      } catch {}
+    }
+  };
+
   useEffect(() => {
     fetchAdminData();
-    const id = setInterval(fetchAdminData, 8000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (!document.hidden) fetchAdminData();
+    }, 25000);
+    const onVis = () => {
+      if (!document.hidden) fetchAdminData();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const tradersOnly = users.filter((u) => u.role === 'TRADER');
@@ -794,7 +827,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col items-end gap-1">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
                           <button
-                            onClick={() => setKycPreviewUser(u)}
+                            onClick={() => openKycPreview(u)}
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
                             }`}
@@ -867,7 +900,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </div>
                               <div>
                                 <button
-                                  onClick={() => setKycPreviewUser(u)}
+                                  onClick={() => openKycPreview(u)}
                                   className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                     u.kycStatus === 'VERIFIED'
                                       ? 'bg-emerald-500/20 text-emerald-400'
@@ -1088,7 +1121,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col items-end gap-1">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
                           <button
-                            onClick={() => setKycPreviewUser(u)}
+                            onClick={() => openKycPreview(u)}
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
                             }`}
@@ -1233,7 +1266,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col items-end gap-1">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
                           <button
-                            onClick={() => setKycPreviewUser(u)}
+                            onClick={() => openKycPreview(u)}
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
                             }`}
@@ -1366,9 +1399,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          {t.paymentScreenshot && (
+                          {(t.hasProof || t.paymentScreenshot) && (
                             <button
-                              onClick={() => setTxProofPreview(t)}
+                              onClick={() => openTxProof(t)}
                               className="px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-bold"
                             >
                               View Proof
@@ -1653,7 +1686,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex flex-col items-end gap-1">
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400">{u.vipLevel}</span>
                           <button
-                            onClick={() => setKycPreviewUser(u)}
+                            onClick={() => openKycPreview(u)}
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
                             }`}

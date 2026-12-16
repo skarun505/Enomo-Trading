@@ -166,10 +166,43 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
     setIsLoading(false);
   };
 
+  const openKycPreview = async (u: UserAccount) => {
+    setKycPreviewUser(u);
+    if (u.hasKycDoc && !u.kycDocImage) {
+      try {
+        const res = await apiFetch<{ kycDocImage: string | null }>(`/api/desk/users/${u.id}/kyc-doc`);
+        if (res.kycDocImage) {
+          setKycPreviewUser((prev) => (prev && prev.id === u.id ? { ...prev, kycDocImage: res.kycDocImage! } : prev));
+        }
+      } catch {}
+    }
+  };
+
+  const openTxProof = async (t: Transaction) => {
+    setTxProofPreview(t);
+    if (t.hasProof && !t.paymentScreenshot) {
+      try {
+        const res = await apiFetch<{ paymentScreenshot: string | null }>(`/api/desk/transactions/${t.id}/proof`);
+        if (res.paymentScreenshot) {
+          setTxProofPreview((prev) => (prev && prev.id === t.id ? { ...prev, paymentScreenshot: res.paymentScreenshot! } : prev));
+        }
+      } catch {}
+    }
+  };
+
   useEffect(() => {
     fetchManagerData();
-    const id = setInterval(fetchManagerData, 8000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (!document.hidden) fetchManagerData();
+    }, 25000);
+    const onVis = () => {
+      if (!document.hidden) fetchManagerData();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const tradersOnly = users.filter((u) => !u.role || u.role === 'TRADER');
@@ -640,8 +673,8 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          {t.paymentScreenshot && (
-                            <button onClick={() => setTxProofPreview(t)} className="px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-bold">
+                          {(t.hasProof || t.paymentScreenshot) && (
+                            <button onClick={() => openTxProof(t)} className="px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-bold">
                               View Proof
                             </button>
                           )}
@@ -739,7 +772,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
                           <div className={`text-[11px] ${subText}`}>{u.email}</div>
                         </div>
                         <button
-                          onClick={() => setKycPreviewUser(u)}
+                          onClick={() => openKycPreview(u)}
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             u.kycStatus === 'VERIFIED' ? 'bg-emerald-500/20 text-emerald-400' : u.kycStatus === 'PENDING' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'
                           }`}
@@ -800,7 +833,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
                             </td>
                             <td className="p-3">
                               <button
-                                onClick={() => setKycPreviewUser(u)}
+                                onClick={() => openKycPreview(u)}
                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                                   u.kycStatus === 'VERIFIED'
                                     ? 'bg-emerald-500/20 text-emerald-400'

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
@@ -21,6 +22,7 @@ const app = express();
 
 app.use(securityFirewall.securityHeaders());
 app.use(cors());
+app.use(compression());
 app.use(express.json({ limit: '10mb' }));
 
 const market = new ForexMarketEngine();
@@ -60,7 +62,8 @@ if (frontendDist) {
 }
 
 const server = http.createServer(app);
-attachWebSocketHub(server, market, broker);
+const wss = attachWebSocketHub(server, market, broker);
+market.setActiveCheck(() => wss.clients.size > 0 || broker.getAllPositions().length > 0);
 
 market.start();
 startSupabaseKeepAlive();

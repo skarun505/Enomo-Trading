@@ -116,8 +116,17 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
 
   useEffect(() => {
     loadAll();
-    const id = setInterval(loadAll, 5000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (!document.hidden) loadAll();
+    }, 25000);
+    const onVis = () => {
+      if (!document.hidden) loadAll();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const flash = (text: string) => {

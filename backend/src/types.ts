@@ -23,6 +23,7 @@ export interface UserAccount {
   kycDocType?: string;
   kycDocNumber?: string;
   kycDocImage?: string;
+  hasKycDoc?: boolean;
   kycSubmittedAt?: number;
   isFrozen: boolean;
   cryptoEnabled?: boolean;
@@ -156,6 +157,7 @@ export interface Transaction {
   method: string;
   utrRef?: string;
   paymentScreenshot?: string;
+  hasProof?: boolean;
   notes?: string;
   promoCode?: string;
   bonusUSD?: number;

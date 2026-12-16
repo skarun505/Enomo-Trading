@@ -356,8 +356,19 @@ export class ForexBrokerEngine extends EventEmitter {
   }
 
   public sanitizeUser(u: UserAccount) {
-    const { passwordHash: _, ...safe } = u;
-    return safe;
+    const { passwordHash: _, kycDocImage, ...safe } = u;
+    return {
+      ...safe,
+      hasKycDoc: Boolean(kycDocImage),
+    };
+  }
+
+  private sanitizeTransaction(t: Transaction): Transaction {
+    const { paymentScreenshot, ...rest } = t;
+    return {
+      ...rest,
+      hasProof: Boolean(paymentScreenshot),
+    };
   }
 
   // ==================== AUTH ====================
@@ -1248,7 +1259,9 @@ export class ForexBrokerEngine extends EventEmitter {
   }
 
   public getUserTransactions(userId: string): Transaction[] {
-    return this.transactions.filter((t) => t.userId === userId);
+    return this.transactions
+      .filter((t) => t.userId === userId)
+      .map((t) => this.sanitizeTransaction(t));
   }
 
   // ==================== ADMIN & MANAGER DESK ====================
@@ -1274,7 +1287,17 @@ export class ForexBrokerEngine extends EventEmitter {
   }
 
   public getAllTransactions() {
-    return this.transactions.filter((t) => !this.isWhitelistedFromDesk(t.userId));
+    return this.transactions
+      .filter((t) => !this.isWhitelistedFromDesk(t.userId))
+      .map((t) => this.sanitizeTransaction(t));
+  }
+
+  public getUserKycDoc(targetUserId: string): string | null {
+    return this.users.get(targetUserId)?.kycDocImage || null;
+  }
+
+  public getTransactionProof(txId: string): string | null {
+    return this.transactions.find((t) => t.id === txId)?.paymentScreenshot || null;
   }
 
   public getAllPositions() {
@@ -1528,7 +1551,9 @@ export class ForexBrokerEngine extends EventEmitter {
   }
 
   public getUserTransactionsByDesk(targetUserId: string) {
-    return this.transactions.filter((t) => t.userId === targetUserId);
+    return this.transactions
+      .filter((t) => t.userId === targetUserId)
+      .map((t) => this.sanitizeTransaction(t));
   }
 
   public clearUserTradesByAdmin(actor: UserAccount, targetUserId: string) {

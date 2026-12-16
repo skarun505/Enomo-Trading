@@ -423,6 +423,12 @@ export class ForexMarketEngine extends EventEmitter {
   private candles: Map<string, Map<Timeframe, Candle[]>> = new Map();
   private spreadMarkupPips = 0;
   private timer: NodeJS.Timeout | null = null;
+  private isActiveFn: () => boolean = () => true;
+  private idleTickCounter = 0;
+
+  public setActiveCheck(fn: () => boolean) {
+    this.isActiveFn = fn;
+  }
 
   constructor(customInstruments?: ForexInstrument[]) {
     super();
@@ -660,6 +666,10 @@ export class ForexMarketEngine extends EventEmitter {
   }
 
   private stepTick() {
+    if (!this.isActiveFn()) {
+      this.idleTickCounter = (this.idleTickCounter + 1) % 14;
+      if (this.idleTickCounter !== 0) return;
+    }
     const nowSec = Math.floor(Date.now() / 1000);
     const updatedQuotes: TickQuote[] = [];
     const timeframes: Timeframe[] = ['1m', '5m', '15m', '1H', '4H', '1D', '1W', '1M'];
