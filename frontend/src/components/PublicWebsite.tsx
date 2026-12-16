@@ -22,7 +22,43 @@ import {
 import { ForexInstrument, TickQuote } from '../types';
 import { EnomoLogo } from './EnomoLogo';
 
-type PublicPage = 'HOME' | 'TRADING' | 'PLATFORMS' | 'LEARN' | 'ABOUT';
+type PublicPage =
+  | 'HOME'
+  | 'TRADING'
+  | 'PLATFORMS'
+  | 'LEARN'
+  | 'ABOUT'
+  | 'PRIVACY'
+  | 'REFUND'
+  | 'TERMS'
+  | 'RISK'
+  | 'AML'
+  | 'COOKIES';
+
+function getInitialPublicPage(): PublicPage {
+  const p = window.location.pathname.toLowerCase();
+  if (p.includes('privacy')) return 'PRIVACY';
+  if (p.includes('refund')) return 'REFUND';
+  if (p.includes('terms')) return 'TERMS';
+  if (p.includes('risk')) return 'RISK';
+  if (p.includes('aml') || p.includes('kyc')) return 'AML';
+  if (p.includes('cookie')) return 'COOKIES';
+  return 'HOME';
+}
+
+const PAGE_PATHS: Record<PublicPage, string> = {
+  HOME: '/',
+  TRADING: '/trading',
+  PLATFORMS: '/platforms',
+  LEARN: '/learn',
+  ABOUT: '/about',
+  PRIVACY: '/privacy-policy',
+  REFUND: '/refund-policy',
+  TERMS: '/terms',
+  RISK: '/risk-disclosure',
+  AML: '/aml-kyc',
+  COOKIES: '/cookies',
+};
 
 interface PublicWebsiteProps {
   instruments: ForexInstrument[];
@@ -75,7 +111,7 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   quotes,
   onOpenAuth,
 }) => {
-  const [page, setPage] = useState<PublicPage>('HOME');
+  const [page, setPage] = useState<PublicPage>(getInitialPublicPage);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
@@ -90,6 +126,9 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
   const navigate = (p: PublicPage) => {
     setPage(p);
     setMobileMenu(false);
+    try {
+      window.history.pushState({}, '', PAGE_PATHS[p]);
+    } catch {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -943,6 +982,150 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
                 deciding to trade, carefully consider your investment objectives, experience level,
                 and risk appetite. Never risk capital you cannot afford to lose.
               </p>
+              <div className="flex flex-wrap gap-2 pt-2">
+                {[
+                  { id: 'PRIVACY', label: 'Privacy Policy' },
+                  { id: 'REFUND', label: 'Refund Policy' },
+                  { id: 'TERMS', label: 'Terms & Conditions' },
+                  { id: 'RISK', label: 'Risk Disclosure' },
+                  { id: 'AML', label: 'AML / KYC Policy' },
+                  { id: 'COOKIES', label: 'Cookie Policy' },
+                ].map((pol) => (
+                  <button
+                    key={pol.id}
+                    onClick={() => navigate(pol.id as PublicPage)}
+                    className="px-3 py-1.5 rounded-lg bg-[#0b0f17] border border-[#243047] hover:border-blue-500 text-blue-300 font-semibold"
+                  >
+                    {pol.label} →
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(['PRIVACY', 'REFUND', 'TERMS', 'RISK', 'AML', 'COOKIES'] as PublicPage[]).includes(page) && (
+          <div className="max-w-4xl mx-auto py-12 px-4 sm:px-6 space-y-6">
+            <div className="flex flex-wrap gap-1.5 bg-[#121824] p-1.5 rounded-xl border border-[#1f293a]">
+              {[
+                { id: 'PRIVACY', label: 'Privacy Policy' },
+                { id: 'REFUND', label: 'Refund Policy' },
+                { id: 'TERMS', label: 'Terms & Conditions' },
+                { id: 'RISK', label: 'Risk Disclosure' },
+                { id: 'AML', label: 'AML / KYC Policy' },
+                { id: 'COOKIES', label: 'Cookie Policy' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => navigate(t.id as PublicPage)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    page === t.id ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="bg-[#121824] border border-[#1f293a] rounded-2xl p-6 sm:p-8 space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
+              {page === 'PRIVACY' && (
+                <>
+                  <h1 className="text-2xl font-bold text-white">Privacy Policy</h1>
+                  <p>
+                    Enomo Forex Trading respects your privacy and protects personal, KYC, and
+                    financial data using salted scrypt password hashing, HMAC-SHA256 session tokens,
+                    and encrypted transport (HTTPS/TLS).
+                  </p>
+                  <p>
+                    We collect only the information required to operate your Demo/Live trading
+                    accounts, verify identity (KYC/AML), process deposits and withdrawals, and
+                    maintain immutable regulatory audit logs. We never sell client data to third
+                    parties.
+                  </p>
+                </>
+              )}
+
+              {page === 'REFUND' && (
+                <>
+                  <h1 className="text-2xl font-bold text-white">Refund &amp; Cancellation Policy</h1>
+                  <p>
+                    <strong className="text-white">1. Deposit Cancellations &amp; Failed Transfers:</strong>{' '}
+                    If a deposit request is submitted by mistake or rejected by the Desk Cashier due
+                    to mismatched payment proof, no Live funds are credited and any verified excess
+                    or duplicate bank/UPI transfer is refunded to the original source account within
+                    3–5 business days.
+                  </p>
+                  <p>
+                    <strong className="text-white">2. Withdrawals of Unused Margin:</strong>{' '}
+                    Clients may withdraw available Free Margin from their Live account at any time
+                    via Bank Wire, UPI, or approved high-value Crypto (`&gt; ₹1,00,000` / `$1,200+`)
+                    after KYC verification.
+                  </p>
+                  <p>
+                    <strong className="text-white">3. Market Losses:</strong> Realized losses
+                    resulting from executed Spot Forex / CFD trades are non-refundable, as trades
+                    are settled against live market pricing.
+                  </p>
+                </>
+              )}
+
+              {page === 'TERMS' && (
+                <>
+                  <h1 className="text-2xl font-bold text-white">Terms &amp; Conditions</h1>
+                  <p>
+                    By opening a Demo or Live account with Enomo Forex Trading, you agree to
+                    maintain accurate registration and KYC information and to comply with margin
+                    requirements (80% Margin Call, 50% automatic Stop-Out).
+                  </p>
+                  <p>
+                    Crypto deposits and withdrawals are restricted exclusively to high-value
+                    transactions above ₹1,00,000 (`$1,200+ USD`) and require prior Support Team
+                    activation.
+                  </p>
+                </>
+              )}
+
+              {page === 'RISK' && (
+                <>
+                  <h1 className="text-2xl font-bold text-white">Risk Disclosure</h1>
+                  <p className="text-amber-300 font-semibold">
+                    Trading Spot Forex and CFDs on margin (including up to 1:5000 leverage) carries
+                    a high level of risk and may not be suitable for all investors.
+                  </p>
+                  <p>
+                    High leverage magnifies both gains and losses. Always practice on the $10,000
+                    Demo Account, keep lot sizes conservative (`0.01`–`0.10`), and use Stop Loss
+                    protection on every position.
+                  </p>
+                </>
+              )}
+
+              {page === 'AML' && (
+                <>
+                  <h1 className="text-2xl font-bold text-white">AML &amp; KYC Compliance Policy</h1>
+                  <p>
+                    Enomo Forex Trading enforces strict Anti-Money Laundering (AML) and Know Your
+                    Customer (KYC) controls. All Live account withdrawals require government-issued
+                    photo ID verification (`Passport`, `National ID`, or `Driving License`) and
+                    Desk Manager approval.
+                  </p>
+                  <p>
+                    Third-party deposits and unverified payment proofs are rejected with full audit
+                    logging.
+                  </p>
+                </>
+              )}
+
+              {page === 'COOKIES' && (
+                <>
+                  <h1 className="text-2xl font-bold text-white">Cookie &amp; Storage Policy</h1>
+                  <p>
+                    We use essential browser storage (`localStorage`) strictly for your signed
+                    authentication session token and display currency preferences. We do not use
+                    intrusive third-party advertising trackers.
+                  </p>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -986,18 +1169,24 @@ export const PublicWebsite: React.FC<PublicWebsiteProps> = ({
             </div>
 
             <div className="space-y-2">
-              <div className="font-bold text-white">Education &amp; Trust</div>
-              <button onClick={() => navigate('LEARN')} className="block hover:text-white">
-                Learn Spot Forex
+              <div className="font-bold text-white">Policies &amp; Legal</div>
+              <button onClick={() => navigate('PRIVACY')} className="block hover:text-white">
+                Privacy Policy (/privacy-policy)
               </button>
-              <button onClick={() => navigate('LEARN')} className="block hover:text-white">
-                Forex Glossary &amp; Sessions
+              <button onClick={() => navigate('REFUND')} className="block hover:text-white">
+                Refund Policy (/refund-policy)
               </button>
-              <button onClick={() => navigate('ABOUT')} className="block hover:text-white">
-                Security &amp; Certifications
+              <button onClick={() => navigate('TERMS')} className="block hover:text-white">
+                Terms &amp; Conditions (/terms)
               </button>
-              <button onClick={() => navigate('ABOUT')} className="block hover:text-white">
-                Risk Disclosure &amp; Legal
+              <button onClick={() => navigate('RISK')} className="block hover:text-white">
+                Risk Disclosure (/risk-disclosure)
+              </button>
+              <button onClick={() => navigate('AML')} className="block hover:text-white">
+                AML &amp; KYC Policy (/aml-kyc)
+              </button>
+              <button onClick={() => navigate('COOKIES')} className="block hover:text-white">
+                Cookie Policy (/cookies)
               </button>
             </div>
 
