@@ -335,7 +335,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
       >
         <div className="flex items-center justify-between w-full sm:w-auto gap-3">
           <div className="flex items-center gap-2.5">
-            <EnomoLogo size={34} subtitle="Cashier settlements, KYC verification & live trading desk" />
+            <EnomoLogo variant="manager" size={34} subtitle="Cashier settlements, KYC verification & live trading desk" />
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-400 border border-sky-500/30">
               OPERATIONS
             </span>

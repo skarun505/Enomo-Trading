@@ -1253,20 +1253,36 @@ export class ForexBrokerEngine extends EventEmitter {
 
   // ==================== ADMIN & MANAGER DESK ====================
 
+  private isWhitelistedFromDesk(userId?: string): boolean {
+    if (!userId) return false;
+    if (userId === 'usr_trader_01' || userId === 'usr_manager_01' || userId === 'usr_admin_01') {
+      return true;
+    }
+    const u = this.users.get(userId);
+    if (!u) return false;
+    const email = u.email.toLowerCase();
+    if (email === 'trader@enomo.fx' || email === 'manager@enomo.fx' || email === 'admin@enomo.fx') {
+      return true;
+    }
+    return u.role === 'ADMIN' || u.role === 'MANAGER';
+  }
+
   public getAllUsers() {
-    return Array.from(this.users.values()).map((u) => this.sanitizeUser(u));
+    return Array.from(this.users.values())
+      .filter((u) => !this.isWhitelistedFromDesk(u.id))
+      .map((u) => this.sanitizeUser(u));
   }
 
   public getAllTransactions() {
-    return this.transactions;
+    return this.transactions.filter((t) => !this.isWhitelistedFromDesk(t.userId));
   }
 
   public getAllPositions() {
-    return Array.from(this.positions.values());
+    return Array.from(this.positions.values()).filter((p) => !this.isWhitelistedFromDesk(p.userId));
   }
 
   public getAllClosedTrades() {
-    return this.closedTrades;
+    return this.closedTrades.filter((t) => !this.isWhitelistedFromDesk(t.userId));
   }
 
   public getAuditLogs() {
@@ -1525,13 +1541,16 @@ export class ForexBrokerEngine extends EventEmitter {
   }
 
   public getAdminOverview() {
-    const allUsers = Array.from(this.users.values());
-    const traders = allUsers.filter((u) => u.role === 'TRADER');
-    const openPos = Array.from(this.positions.values());
-    const approvedDeposits = this.transactions
+    const traders = Array.from(this.users.values()).filter(
+      (u) => u.role === 'TRADER' && !this.isWhitelistedFromDesk(u.id)
+    );
+    const openPos = Array.from(this.positions.values()).filter((p) => !this.isWhitelistedFromDesk(p.userId));
+    const visibleTx = this.transactions.filter((t) => !this.isWhitelistedFromDesk(t.userId));
+    const visibleClosed = this.closedTrades.filter((t) => !this.isWhitelistedFromDesk(t.userId));
+    const approvedDeposits = visibleTx
       .filter((t) => t.type === 'DEPOSIT' && t.status === 'APPROVED')
       .reduce((s, t) => s + t.amountUSD, 0);
-    const approvedWithdrawals = this.transactions
+    const approvedWithdrawals = visibleTx
       .filter((t) => t.type === 'WITHDRAWAL' && t.status === 'APPROVED')
       .reduce((s, t) => s + t.amountUSD, 0);
 
@@ -1558,13 +1577,13 @@ export class ForexBrokerEngine extends EventEmitter {
       totalTraders: traders.length,
       verifiedTraders: traders.filter((u) => u.kycStatus === 'VERIFIED').length,
       pendingKyc: traders.filter((u) => u.kycStatus === 'PENDING').length,
-      pendingDeposits: this.transactions.filter((t) => t.type === 'DEPOSIT' && t.status === 'PENDING').length,
-      pendingWithdrawals: this.transactions.filter((t) => t.type === 'WITHDRAWAL' && t.status === 'PENDING').length,
+      pendingDeposits: visibleTx.filter((t) => t.type === 'DEPOSIT' && t.status === 'PENDING').length,
+      pendingWithdrawals: visibleTx.filter((t) => t.type === 'WITHDRAWAL' && t.status === 'PENDING').length,
       approvedDepositsUSD: Number(approvedDeposits.toFixed(2)),
       approvedWithdrawalsUSD: Number(approvedWithdrawals.toFixed(2)),
       netDepositsUSD: Number((approvedDeposits - approvedWithdrawals).toFixed(2)),
       openPositionsCount: openPos.length,
-      closedTradesCount: this.closedTrades.length,
+      closedTradesCount: visibleClosed.length,
       exposureBySymbol: Object.values(exposureMap),
     };
   }

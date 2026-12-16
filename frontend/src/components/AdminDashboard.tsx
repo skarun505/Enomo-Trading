@@ -415,7 +415,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       >
         <div className="flex items-center justify-between w-full sm:w-auto gap-3">
           <div className="flex items-center gap-2.5">
-            <EnomoLogo size={34} subtitle="Master Backoffice, User Management & Payout Controller" />
+            <EnomoLogo variant="admin" size={34} subtitle="Master Backoffice, User Management & Payout Controller" />
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
               ROOT
             </span>
@@ -914,6 +914,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* CASHFLOW */}
           {activeTab === 'CASHFLOW' && (() => {
+            const monthMap: Record<
+              string,
+              { month: string; depUSD: number; wdUSD: number; depCount: number; wdCount: number; pending: number }
+            > = {};
+            for (const t of transactions) {
+              const dt = new Date(t.createdAt);
+              const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+              if (!monthMap[key]) {
+                monthMap[key] = { month: key, depUSD: 0, wdUSD: 0, depCount: 0, wdCount: 0, pending: 0 };
+              }
+              if (t.status === 'APPROVED') {
+                if (t.type === 'DEPOSIT') {
+                  monthMap[key].depUSD += t.amountUSD;
+                  monthMap[key].depCount += 1;
+                } else if (t.type === 'WITHDRAWAL') {
+                  monthMap[key].wdUSD += t.amountUSD;
+                  monthMap[key].wdCount += 1;
+                }
+              } else if (t.status === 'PENDING') {
+                monthMap[key].pending += 1;
+              }
+            }
+            const monthlyRows = Object.values(monthMap).sort((a, b) => b.month.localeCompare(a.month));
+
             const filtered = transactions.filter((t) => {
               if (cfType !== 'ALL' && t.type !== cfType) return false;
               if (cfStatus !== 'ALL' && t.status !== cfStatus) return false;
@@ -926,6 +950,74 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             const wdTotal = filtered.filter((t) => t.type === 'WITHDRAWAL' && t.status === 'APPROVED').reduce((s, t) => s + t.amountUSD, 0);
             return (
               <div className="space-y-4">
+                {/* Month-wise Transaction Tracking Table */}
+                <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+                  <div className={`px-4 py-3 border-b flex items-center justify-between ${isLight ? 'border-slate-200' : 'border-[#262c3e]'}`}>
+                    <h3 className="text-sm font-black">Month-Wise Transaction Tracking</h3>
+                    {cfStart && (
+                      <button
+                        onClick={() => {
+                          setCfStart('');
+                          setCfEnd('');
+                        }}
+                        className="text-[11px] font-bold text-emerald-400 hover:underline"
+                      >
+                        Clear Month Filter
+                      </button>
+                    )}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
+                      <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
+                        <tr>
+                          <th className="p-3">Month</th>
+                          <th className="p-3">Approved Deposits</th>
+                          <th className="p-3">Approved Withdrawals</th>
+                          <th className="p-3">Net Monthly Cashflow</th>
+                          <th className="p-3">Pending</th>
+                          <th className="p-3 text-right">Filter</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {monthlyRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className={`p-6 text-center ${subText}`}>
+                              No monthly transactions recorded yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          monthlyRows.map((m) => (
+                            <tr key={m.month} className={isLight ? 'even:bg-slate-50/70' : 'even:bg-white/[0.02]'}>
+                              <td className="p-3 font-bold font-mono">{m.month}</td>
+                              <td className="p-3 font-mono text-emerald-400">
+                                {formatMoney(m.depUSD).primary} <span className={`text-[10px] ${subText}`}>({m.depCount})</span>
+                              </td>
+                              <td className="p-3 font-mono text-rose-400">
+                                {formatMoney(m.wdUSD).primary} <span className={`text-[10px] ${subText}`}>({m.wdCount})</span>
+                              </td>
+                              <td className={`p-3 font-mono font-bold ${m.depUSD - m.wdUSD >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                {m.depUSD - m.wdUSD >= 0 ? '+' : ''}{formatMoney(m.depUSD - m.wdUSD).primary}
+                              </td>
+                              <td className="p-3 font-mono text-amber-400">{m.pending}</td>
+                              <td className="p-3 text-right">
+                                <button
+                                  onClick={() => {
+                                    setCfStart(`${m.month}-01`);
+                                    setCfEnd(`${m.month}-31`);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold"
+                                >
+                                  Filter Month
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
                 <div className={`border rounded-2xl p-4 flex flex-wrap items-center gap-3 ${cardBg}`}>
                   <select value={cfType} onChange={(e) => setCfType(e.target.value as any)} className={inputCls}>
                     <option value="ALL">All Types</option>
@@ -948,9 +1040,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
-                  <table className="w-full text-left text-xs">
-                    <thead className={`text-[11px] uppercase border-b ${isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#121622] border-[#262c3e] text-gray-400'}`}>
+                  <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
+                    <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
                       <tr>
+                        <th className="p-3">Month</th>
                         <th className="p-3">Date</th>
                         <th className="p-3">Trader</th>
                         <th className="p-3">Type / Method</th>
@@ -959,10 +1052,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <th className="p-3 text-right">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#262c3e]/40">
-                      {filtered.map((t) => (
-                        <tr key={t.id}>
-                          <td className="p-3 font-mono text-[11px]">{new Date(t.createdAt).toLocaleString()}</td>
+                    <tbody>
+                      {filtered.map((t) => {
+                        const dt = new Date(t.createdAt);
+                        const monthLabel = dt.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+                        return (
+                        <tr key={t.id} className={isLight ? 'even:bg-slate-50/70' : 'even:bg-white/[0.02]'}>
+                          <td className="p-3 font-mono font-bold text-emerald-400">{monthLabel}</td>
+                          <td className="p-3 font-mono text-[11px]">{dt.toLocaleString()}</td>
                           <td className="p-3">{t.userEmail}</td>
                           <td className="p-3 font-bold">{t.type} ({t.method})</td>
                           <td className="p-3 font-mono font-bold">{formatMoney(t.amountUSD).primary}</td>
@@ -988,7 +1085,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

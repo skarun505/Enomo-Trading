@@ -77,7 +77,9 @@ export const WalletPage: React.FC<WalletPageProps> = ({
   const [depStep, setDepStep] = useState<'SELECT' | 'PAY_TIMER'>('SELECT');
   const [depRail, setDepRail] = useState<DepositRail>('UPI');
   const [depCryptoNet, setDepCryptoNet] = useState<CryptoNetwork>('USDT (TRC20)');
-  const [depAmount, setDepAmount] = useState('250');
+  const [depCurrency, setDepCurrency] = useState<'INR' | 'USD'>('INR');
+  const [depInrAmount, setDepInrAmount] = useState('10000');
+  const [depAmount, setDepAmount] = useState(() => (10000 / 85).toFixed(2));
   const [promoCode, setPromoCode] = useState('');
   const [utrRef, setUtrRef] = useState('');
   const [paymentScreenshot, setPaymentScreenshot] = useState('');
@@ -138,7 +140,7 @@ export const WalletPage: React.FC<WalletPageProps> = ({
       return;
     }
     const usd = Number(depAmount) || 50;
-    const inr = Math.round(usd * 84.5);
+    const inr = depCurrency === 'INR' ? Math.round(Number(depInrAmount) || usd * 85) : Math.round(usd * 85);
     const cryptoAddr = CRYPTO_DEPOSIT_WALLETS[depCryptoNet].address;
     const payload =
       depRail === 'UPI'
@@ -371,7 +373,7 @@ export const WalletPage: React.FC<WalletPageProps> = ({
   };
 
   const usdAmt = Number(depAmount) || 0;
-  const inrApprox = Math.round(usdAmt * 84.5);
+  const inrApprox = depCurrency === 'INR' ? Math.round(Number(depInrAmount) || 0) : Math.round(usdAmt * 85);
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#0b0f17] p-4 sm:p-6 pb-24 lg:pb-8">
@@ -518,36 +520,116 @@ export const WalletPage: React.FC<WalletPageProps> = ({
               </div>
             )}
 
-            {/* Amount Presets */}
-            <div className="space-y-2">
-              <div className="flex justify-between">
-                <label className="font-semibold text-slate-300">Deposit Amount (USD)</label>
-                <span className="text-slate-400">≈ ₹{inrApprox.toLocaleString()} INR</span>
+            {/* Amount Presets with INR -> USD Auto-Conversion */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <label className="font-semibold text-slate-300">
+                    Deposit Amount ({depCurrency})
+                  </label>
+                  <div className="inline-flex rounded-lg bg-[#0b0f17] border border-[#243047] p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDepCurrency('INR');
+                        const inrVal = Math.round((Number(depAmount) || 100) * 85);
+                        setDepInrAmount(String(inrVal));
+                        setDepAmount((inrVal / 85).toFixed(2));
+                      }}
+                      className={`px-2.5 py-0.5 rounded-md transition ${
+                        depCurrency === 'INR' ? 'bg-[#0ecb81] text-slate-950' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      ₹ INR
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDepCurrency('USD')}
+                      className={`px-2.5 py-0.5 rounded-md transition ${
+                        depCurrency === 'USD' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      $ USD
+                    </button>
+                  </div>
+                </div>
+                <span className="text-xs font-mono font-bold text-[#0ecb81]">
+                  {depCurrency === 'INR'
+                    ? `Auto-converted: $${usdAmt.toFixed(2)} USD (1 USD = ₹85)`
+                    : `≈ ₹${inrApprox.toLocaleString('en-IN')} INR (1 USD = ₹85)`}
+                </span>
               </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                {['50', '100', '250', '500', '1000', '5000'].map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setDepAmount(amt)}
-                    className={`py-2 rounded-lg border font-mono font-bold transition ${
-                      depAmount === amt
-                        ? 'bg-blue-600 border-blue-500 text-white'
-                        : 'bg-[#0b0f17] border-[#243047] text-slate-300'
-                    }`}
-                  >
-                    ${amt}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="number"
-                min={paymentSettings?.minDepositUSD ?? 50}
-                required
-                value={depAmount}
-                onChange={(e) => setDepAmount(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm font-mono text-white"
-              />
+
+              {depCurrency === 'INR' ? (
+                <>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {['5000', '10000', '25000', '50000', '100000', '250000'].map((inrPreset) => (
+                      <button
+                        key={inrPreset}
+                        type="button"
+                        onClick={() => {
+                          setDepInrAmount(inrPreset);
+                          setDepAmount((Number(inrPreset) / 85).toFixed(2));
+                        }}
+                        className={`py-2 rounded-lg border font-mono font-bold transition ${
+                          depInrAmount === inrPreset
+                            ? 'bg-[#0ecb81] border-[#0ecb81] text-slate-950'
+                            : 'bg-[#0b0f17] border-[#243047] text-slate-300'
+                        }`}
+                      >
+                        ₹{Number(inrPreset).toLocaleString('en-IN')}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    min={Math.ceil((paymentSettings?.minDepositUSD ?? 50) * 85)}
+                    required
+                    value={depInrAmount}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDepInrAmount(val);
+                      setDepAmount(((Number(val) || 0) / 85).toFixed(2));
+                    }}
+                    placeholder="Enter amount in INR (₹)"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm font-mono text-white"
+                  />
+                </>
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {['50', '100', '250', '500', '1000', '5000'].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => {
+                          setDepAmount(amt);
+                          setDepInrAmount(String(Math.round(Number(amt) * 85)));
+                        }}
+                        className={`py-2 rounded-lg border font-mono font-bold transition ${
+                          depAmount === amt
+                            ? 'bg-blue-600 border-blue-500 text-white'
+                            : 'bg-[#0b0f17] border-[#243047] text-slate-300'
+                        }`}
+                      >
+                        ${amt}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    min={paymentSettings?.minDepositUSD ?? 50}
+                    required
+                    value={depAmount}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDepAmount(val);
+                      setDepInrAmount(String(Math.round((Number(val) || 0) * 85)));
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm font-mono text-white"
+                  />
+                </>
+              )}
             </div>
 
             <div>
