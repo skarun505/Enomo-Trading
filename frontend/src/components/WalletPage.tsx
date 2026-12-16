@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { DepositPaymentSettings, Transaction, UserAccount } from '../types';
 import { apiFetch } from '../utils/api';
+import { compressImageToDataUrl } from '../utils/imageUpload';
 
 interface WalletPageProps {
   user: UserAccount;
@@ -234,18 +235,15 @@ export const WalletPage: React.FC<WalletPageProps> = ({
     }
   };
 
-  const handleScreenshotFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleScreenshotFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1_800_000) {
-      setMsg({ type: 'err', text: 'Screenshot must be smaller than 1.8 MB.' });
-      return;
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setPaymentScreenshot(compressed);
+    } catch (err: any) {
+      setMsg({ type: 'err', text: err.message || 'Failed to load screenshot.' });
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setPaymentScreenshot(reader.result);
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleWithdraw = async (e: React.FormEvent) => {
@@ -347,18 +345,15 @@ export const WalletPage: React.FC<WalletPageProps> = ({
     }
   };
 
-  const handleKycFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleKycFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1_800_000) {
-      setMsg({ type: 'err', text: 'Please select an image smaller than 1.8 MB.' });
-      return;
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setDocImage(compressed);
+    } catch (err: any) {
+      setMsg({ type: 'err', text: err.message || 'Failed to load KYC image.' });
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') setDocImage(reader.result);
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleLimitsSave = async (e: React.FormEvent) => {

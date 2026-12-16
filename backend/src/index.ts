@@ -21,7 +21,7 @@ const app = express();
 
 app.use(securityFirewall.securityHeaders());
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 const market = new ForexMarketEngine();
 const broker = new ForexBrokerEngine(market);

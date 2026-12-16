@@ -50,11 +50,11 @@ class SecurityFirewall {
 
   public validateBase64Image(val: unknown): { valid: boolean; error?: string } {
     if (typeof val !== 'string') return { valid: false, error: 'Invalid image payload.' };
-    if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(val)) {
-      return { valid: false, error: 'Only PNG, JPG, or WEBP images are allowed.' };
+    if (!/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(val)) {
+      return { valid: false, error: 'Only PNG, JPG, WEBP, or GIF images are allowed.' };
     }
-    if (val.length > 2_500_000) {
-      return { valid: false, error: 'Image size must be under 2 MB.' };
+    if (val.length > 6_000_000) {
+      return { valid: false, error: 'Image size must be under 4.5 MB.' };
     }
     return { valid: true };
   }
