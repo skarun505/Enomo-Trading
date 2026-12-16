@@ -22,6 +22,41 @@ interface LoginPageProps {
   onSuccess: (user: UserAccount) => void;
 }
 
+const COUNTRIES = [
+  'India',
+  'United Arab Emirates',
+  'United Kingdom',
+  'United States',
+  'Singapore',
+  'Malaysia',
+  'Indonesia',
+  'Australia',
+  'Canada',
+  'Saudi Arabia',
+  'Qatar',
+  'Kuwait',
+  'Oman',
+  'Bahrain',
+  'Germany',
+  'France',
+  'Switzerland',
+  'Netherlands',
+  'Spain',
+  'Italy',
+  'Japan',
+  'South Korea',
+  'Philippines',
+  'Thailand',
+  'Vietnam',
+  'Nigeria',
+  'South Africa',
+  'Kenya',
+  'Brazil',
+  'Mexico',
+  'Turkey',
+  'International',
+];
+
 export const LoginPage: React.FC<LoginPageProps> = ({
   initialMode = 'LOGIN',
   portalType = 'TRADER',
@@ -203,13 +238,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     Country
                   </label>
                   <div className="relative">
-                    <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                    <input
-                      type="text"
+                    <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3 pointer-events-none" />
+                    <select
                       value={country}
                       onChange={(e) => setCountry(e.target.value)}
                       className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-                    />
+                    >
+                      {COUNTRIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
