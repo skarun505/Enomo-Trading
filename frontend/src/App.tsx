@@ -245,6 +245,49 @@ export function App() {
   }
 
   const isDeskStaff = user.role === 'MANAGER' || user.role === 'ADMIN';
+  const isPureDeskPortal = portalType !== 'TRADER' && isDeskStaff;
+
+  if (isPureDeskPortal) {
+    return (
+      <div className="h-screen flex flex-col bg-[#0b0f17] text-slate-100 overflow-hidden">
+        <header className="px-4 h-14 bg-[#121824] border-b border-[#1f293a] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3">
+            <EnomoLogo
+              size={32}
+              subtitle={user.role === 'ADMIN' ? 'Super Admin Portal' : 'Desk Manager Portal'}
+            />
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                user.role === 'ADMIN'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+              }`}
+            >
+              {user.role}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs">
+            <span className="hidden sm:inline text-slate-400">
+              Signed in as <strong className="text-white">{user.email}</strong>
+            </span>
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#171f2e] hover:bg-rose-600/20 border border-[#243047] text-slate-300 hover:text-rose-300 font-semibold transition"
+            >
+              <LogOut className="w-3.5 h-3.5" /> Sign Out
+            </button>
+          </div>
+        </header>
+
+        <DeskPortal
+          currentUser={user}
+          instruments={instruments}
+          onInstrumentsUpdated={loadInstrumentsAndQuotes}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen flex flex-col bg-[#0b0f17] text-slate-100 overflow-hidden">

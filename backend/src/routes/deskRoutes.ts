@@ -159,7 +159,7 @@ export function createDeskRoutes(
     }
   });
 
-  router.put('/payment-settings', requireAuth, requireAdminRole, (req, res) => {
+  router.put('/payment-settings', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;
       res.json({ paymentSettings: broker.updatePaymentSettings(actor, req.body) });

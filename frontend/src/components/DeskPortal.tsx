@@ -986,33 +986,94 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
           <div className="grid md:grid-cols-2 gap-4">
             {paymentSettings && (
               <form onSubmit={savePayments} className="bg-[#111622] border border-[#1f293d] rounded-xl p-4 space-y-3 text-xs">
-                <h3 className="text-sm font-bold text-white">Deposit Bank &amp; UPI Settings</h3>
-                <input
-                  type="text"
-                  value={paymentSettings.bankName}
-                  onChange={(e) => setPaymentSettings({ ...paymentSettings, bankName: e.target.value })}
-                  placeholder="Bank Name"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
-                />
-                <input
-                  type="text"
-                  value={paymentSettings.accountNumber}
-                  onChange={(e) => setPaymentSettings({ ...paymentSettings, accountNumber: e.target.value })}
-                  placeholder="Account Number"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
-                />
-                <input
-                  type="text"
-                  value={paymentSettings.upiId}
-                  onChange={(e) => setPaymentSettings({ ...paymentSettings, upiId: e.target.value })}
-                  placeholder="UPI ID"
-                  className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
-                />
-                {isAdmin && (
-                  <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 text-white font-bold">
-                    Update Payment Details
-                  </button>
-                )}
+                <h3 className="text-sm font-bold text-white">Deposit Bank &amp; UPI Settings (Manager &amp; Admin)</h3>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-slate-400 mb-1">Bank Name</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.bankName}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, bankName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Account Holder Name</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.accountHolderName}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, accountHolderName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Account Number</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.accountNumber}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, accountNumber: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">IFSC / SWIFT Code</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.ifscOrSwift}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, ifscOrSwift: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white font-mono uppercase"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">UPI ID</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.upiId}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, upiId: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">UPI Display Name</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.upiName}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, upiName: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Account Type</label>
+                    <input
+                      type="text"
+                      value={paymentSettings.accountType}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, accountType: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-400 mb-1">Min Deposit (USD)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={paymentSettings.minDepositUSD}
+                      onChange={(e) => setPaymentSettings({ ...paymentSettings, minDepositUSD: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">Deposit Instructions</label>
+                  <textarea
+                    rows={3}
+                    value={paymentSettings.instructions}
+                    onChange={(e) => setPaymentSettings({ ...paymentSettings, instructions: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-white"
+                  />
+                </div>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold">
+                  Save Payment Details
+                </button>
               </form>
             )}
 
