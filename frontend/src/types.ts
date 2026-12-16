@@ -24,6 +24,12 @@ export interface UserAccount {
   kycDocImage?: string;
   isFrozen: boolean;
   cryptoEnabled?: boolean;
+  customRiskSettings?: {
+    enabled: boolean;
+    targetWinRate: number;
+    microPipSniping: boolean;
+    applyToRealOnly: boolean;
+  };
   dailyLossLimit?: number | null;
   dailyDepositLimit?: number | null;
   createdAt: number;

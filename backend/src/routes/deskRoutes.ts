@@ -68,6 +68,17 @@ export function createDeskRoutes(
     }
   });
 
+  router.put('/users/:id/risk', requireAuth, requireDeskRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json({
+        user: broker.updateUserCustomRisk(actor, String(req.params.id), req.body),
+      });
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.post('/users', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;

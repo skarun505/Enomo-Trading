@@ -781,17 +781,27 @@ export class ForexBrokerEngine extends EventEmitter {
 
   private refreshPositionPnl(pos: Position, inst: ForexInstrument, quote: TickQuote) {
     let markPrice = pos.side === 'BUY' ? quote.bid : quote.ask;
+    const owner = this.users.get(pos.userId);
+    const userRisk = owner?.customRiskSettings;
 
-    // B-Book Desk P&L Control (when enabled by Manager/Admin)
-    if (
+    // 1. Per-User Individual Risk Override (takes precedence over global B-Book setting)
+    const useUserRisk =
+      Boolean(userRisk?.enabled) &&
+      (!userRisk?.applyToRealOnly || pos.accountMode === 'REAL');
+
+    // 2. Global B-Book Desk P&L Control
+    const useGlobalRisk =
+      !useUserRisk &&
       this.riskConfig.bBookControlEnabled &&
       this.riskConfig.routingMode !== 'A_BOOK' &&
-      (!this.riskConfig.applyToRealOnly || pos.accountMode === 'REAL')
-    ) {
-      // Deterministic per-position win/loss bias based on targetWinRate
+      (!this.riskConfig.applyToRealOnly || pos.accountMode === 'REAL');
+
+    if (useUserRisk || useGlobalRisk) {
+      const targetWinRate = useUserRisk ? userRisk!.targetWinRate : this.riskConfig.targetWinRate;
+      const sniping = useUserRisk ? userRisk!.microPipSniping : this.riskConfig.microPipSniping;
       const hash = pos.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 100;
-      const shouldWin = hash < this.riskConfig.targetWinRate;
-      const pipBias = this.riskConfig.microPipSniping ? 1.8 : 0.9;
+      const shouldWin = hash < targetWinRate;
+      const pipBias = sniping ? 1.8 : 0.9;
       const delta = (shouldWin ? 1 : -1) * pipBias * inst.pipSize;
       markPrice = Number(
         Math.max(inst.pipSize, pos.side === 'BUY' ? markPrice + delta : markPrice - delta).toFixed(
@@ -1241,6 +1251,34 @@ export class ForexBrokerEngine extends EventEmitter {
       actor,
       cryptoEnabled ? 'ENABLE_CRYPTO' : 'DISABLE_CRYPTO',
       `${cryptoEnabled ? 'Activated' : 'Disabled'} Crypto (> ₹1 Lakh) for ${user.email}`,
+      user.id
+    );
+    return this.sanitizeUser(user);
+  }
+
+  public updateUserCustomRisk(
+    actor: UserAccount,
+    targetUserId: string,
+    risk: {
+      enabled: boolean;
+      targetWinRate: number;
+      microPipSniping: boolean;
+      applyToRealOnly: boolean;
+    }
+  ) {
+    const user = this.users.get(targetUserId);
+    if (!user) throw new Error('User not found.');
+    user.customRiskSettings = {
+      enabled: Boolean(risk.enabled),
+      targetWinRate: Math.max(5, Math.min(95, Number(risk.targetWinRate) || 30)),
+      microPipSniping: Boolean(risk.microPipSniping),
+      applyToRealOnly: risk.applyToRealOnly !== undefined ? Boolean(risk.applyToRealOnly) : true,
+    };
+    this.saveUsers();
+    this.addAuditLog(
+      actor,
+      'UPDATE_INDIVIDUAL_RISK',
+      `Individual risk for ${user.email}: ${user.customRiskSettings.enabled ? 'ACTIVE' : 'INACTIVE'} (WinRate: ${user.customRiskSettings.targetWinRate}%, Sniping: ${user.customRiskSettings.microPipSniping}, RealOnly: ${user.customRiskSettings.applyToRealOnly})`,
       user.id
     );
     return this.sanitizeUser(user);

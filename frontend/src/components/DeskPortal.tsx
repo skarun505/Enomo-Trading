@@ -56,6 +56,13 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
   const [search, setSearch] = useState('');
   const [kycPreviewUser, setKycPreviewUser] = useState<UserAccount | null>(null);
   const [txProofPreview, setTxProofPreview] = useState<Transaction | null>(null);
+  const [riskModalUser, setRiskModalUser] = useState<UserAccount | null>(null);
+  const [userRiskForm, setUserRiskForm] = useState({
+    enabled: false,
+    targetWinRate: 30,
+    microPipSniping: true,
+    applyToRealOnly: true,
+  });
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserPw, setNewUserPw] = useState('');
@@ -610,6 +617,27 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
                         title="Activate/Disable Crypto (> 1 Lakh) for this trader"
                       >
                         {u.cryptoEnabled ? 'Crypto: ON' : 'Enable Crypto'}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setRiskModalUser(u);
+                          setUserRiskForm({
+                            enabled: u.customRiskSettings?.enabled ?? false,
+                            targetWinRate: u.customRiskSettings?.targetWinRate ?? 30,
+                            microPipSniping: u.customRiskSettings?.microPipSniping ?? true,
+                            applyToRealOnly: u.customRiskSettings?.applyToRealOnly ?? true,
+                          });
+                        }}
+                        className={`px-2 py-1 rounded text-[10px] font-semibold ${
+                          u.customRiskSettings?.enabled
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
+                            : 'bg-[#1b2436] text-slate-300 hover:text-amber-300'
+                        }`}
+                        title="Individual User Risk Management"
+                      >
+                        {u.customRiskSettings?.enabled
+                          ? `Risk: ${u.customRiskSettings.targetWinRate}%`
+                          : 'User Risk'}
                       </button>
                       <button
                         onClick={() => adjustBalance(u)}
@@ -1251,6 +1279,97 @@ export const DeskPortal: React.FC<DeskPortalProps> = ({
           </div>
         </div>
       )}
+      {riskModalUser && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await apiFetch(`/api/desk/users/${riskModalUser.id}/risk`, {
+                method: 'PUT',
+                body: JSON.stringify(userRiskForm),
+              });
+              flash(`Updated individual risk for ${riskModalUser.email}.`);
+              setRiskModalUser(null);
+              loadAll();
+            }}
+            className="max-w-md w-full bg-[#111622] border border-[#1f293d] rounded-2xl p-5 space-y-4 text-xs"
+          >
+            <div className="flex justify-between items-center">
+              <div>
+                <h3 className="text-sm font-bold text-white">Individual Trader Risk Override</h3>
+                <p className="text-[11px] text-slate-400">{riskModalUser.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRiskModalUser(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                Close
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between p-3 rounded-xl bg-[#0b0e14] border border-[#243047] cursor-pointer">
+              <span className="font-semibold text-white">Enable Individual Risk Override</span>
+              <input
+                type="checkbox"
+                checked={userRiskForm.enabled}
+                onChange={(e) => setUserRiskForm({ ...userRiskForm, enabled: e.target.checked })}
+                className="w-4 h-4 accent-amber-500"
+              />
+            </label>
+
+            <div>
+              <label className="block text-slate-300 mb-1">
+                Target Win Rate: <strong className="text-amber-300">{userRiskForm.targetWinRate}%</strong>
+              </label>
+              <input
+                type="range"
+                min={5}
+                max={95}
+                step={5}
+                value={userRiskForm.targetWinRate}
+                onChange={(e) =>
+                  setUserRiskForm({ ...userRiskForm, targetWinRate: Number(e.target.value) })
+                }
+                className="w-full accent-amber-500"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={userRiskForm.microPipSniping}
+                  onChange={(e) =>
+                    setUserRiskForm({ ...userRiskForm, microPipSniping: e.target.checked })
+                  }
+                  className="accent-blue-500"
+                />
+                Micro-Pip Sniping Bias
+              </label>
+              <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={userRiskForm.applyToRealOnly}
+                  onChange={(e) =>
+                    setUserRiskForm({ ...userRiskForm, applyToRealOnly: e.target.checked })
+                  }
+                  className="accent-blue-500"
+                />
+                Apply to Live (REAL) Account Only
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
+            >
+              Save User Risk Settings
+            </button>
+          </form>
+        </div>
+      )}
+
       {txProofPreview && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-[#111622] border border-[#1f293d] rounded-2xl p-4 space-y-3 text-xs">
