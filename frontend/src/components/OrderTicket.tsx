@@ -25,6 +25,7 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   const [targetPrice, setTargetPrice] = useState<string>('');
   const [sl, setSl] = useState<string>('');
   const [tp, setTp] = useState<string>('');
+  const [slPipsPreset, setSlPipsPreset] = useState<[number, number] | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
@@ -74,6 +75,7 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   }, [numericLots, instrument, refPrice, effLeverage, sl, tp, side]);
 
   const applyQuickSlTp = (slPipsDist: number, tpPipsDist: number) => {
+    setSlPipsPreset([slPipsDist, tpPipsDist]);
     if (!refPrice) return;
     const slPrice =
       side === 'BUY'
@@ -90,22 +92,38 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   const handleSideSwitch = (newSide: TradeSide) => {
     setSide(newSide);
     setPendingType(newSide === 'BUY' ? 'BUY_LIMIT' : 'SELL_LIMIT');
-    setSl('');
-    setTp('');
+    if (slPipsPreset && quote) {
+      const p = newSide === 'BUY' ? quote.ask : quote.bid;
+      const [slD, tpD] = slPipsPreset;
+      setSl((newSide === 'BUY' ? p - slD * instrument.pipSize : p + slD * instrument.pipSize).toFixed(instrument.digits));
+      setTp((newSide === 'BUY' ? p + tpD * instrument.pipSize : p - tpD * instrument.pipSize).toFixed(instrument.digits));
+    } else {
+      setSl('');
+      setTp('');
+    }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeOrder = async (chosenSide: TradeSide) => {
+    setSide(chosenSide);
     setFeedback(null);
     setSubmitting(true);
     try {
       const orderType: OrderType = orderMode === 'MARKET' ? 'MARKET' : pendingType;
       const derivedSide: TradeSide =
         orderMode === 'MARKET'
-          ? side
+          ? chosenSide
           : pendingType.startsWith('BUY')
           ? 'BUY'
           : 'SELL';
+
+      let finalSl = sl ? Number(sl) : null;
+      let finalTp = tp ? Number(tp) : null;
+      if (orderMode === 'MARKET' && slPipsPreset && quote) {
+        const p = derivedSide === 'BUY' ? quote.ask : quote.bid;
+        const [slD, tpD] = slPipsPreset;
+        finalSl = Number((derivedSide === 'BUY' ? p - slD * instrument.pipSize : p + slD * instrument.pipSize).toFixed(instrument.digits));
+        finalTp = Number((derivedSide === 'BUY' ? p + tpD * instrument.pipSize : p - tpD * instrument.pipSize).toFixed(instrument.digits));
+      }
 
       await apiFetch('/api/orders', {
         method: 'POST',
@@ -115,8 +133,8 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
           side: derivedSide,
           lots: numericLots,
           targetPrice: orderMode === 'PENDING' ? Number(targetPrice) : undefined,
-          sl: sl ? Number(sl) : null,
-          tp: tp ? Number(tp) : null,
+          sl: finalSl,
+          tp: finalTp,
         }),
       });
       setFeedback({
@@ -132,6 +150,11 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeOrder(side);
   };
 
   return (
@@ -261,53 +284,92 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
           </span>
         </div>
         <div className="grid grid-cols-4 gap-1.5 mb-1.5">
-          {['0.01', '0.05', '0.10', '1.00'].map((preset) => (
+          {[
+            { v: '0.01', tag: 'Micro' },
+            { v: '0.05', tag: 'Small' },
+            { v: '0.10', tag: 'Mini' },
+            { v: '1.00', tag: 'Std' },
+          ].map((preset) => (
             <button
-              key={preset}
+              key={preset.v}
               type="button"
-              onClick={() => setLots(preset)}
-              className={`py-1 text-[11px] font-semibold rounded border transition ${
-                lots === preset
+              onClick={() => setLots(preset.v)}
+              className={`py-1.5 rounded-lg border transition flex flex-col items-center leading-tight ${
+                lots === preset.v
                   ? 'bg-blue-600/25 border-blue-500 text-blue-300'
                   : 'bg-[#0b0e14] border-[#1f293d] text-slate-400 hover:text-white'
               }`}
             >
-              {preset}
+              <span className="text-[11px] font-bold font-mono">{preset.v}</span>
+              <span className="text-[9px] opacity-75">{preset.tag}</span>
             </button>
           ))}
         </div>
-        <input
-          type="number"
-          step={instrument.lotStep}
-          min={instrument.minLot}
-          max={instrument.maxLot}
-          value={lots}
-          onChange={(e) => setLots(e.target.value)}
-          className="w-full px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-xs font-mono text-white"
-        />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setLots(Math.max(instrument.minLot, Number((numericLots - 0.01).toFixed(2))).toFixed(2))}
+            className="px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-sm font-bold text-slate-300 hover:text-white"
+          >
+            −
+          </button>
+          <input
+            type="number"
+            step={instrument.lotStep}
+            min={instrument.minLot}
+            max={instrument.maxLot}
+            value={lots}
+            onChange={(e) => setLots(e.target.value)}
+            className="flex-1 px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-xs font-mono text-center text-white"
+          />
+          <button
+            type="button"
+            onClick={() => setLots(Math.min(instrument.maxLot, Number((numericLots + 0.01).toFixed(2))).toFixed(2))}
+            className="px-3 py-2 rounded-lg bg-[#0b0e14] border border-[#243047] text-sm font-bold text-slate-300 hover:text-white"
+          >
+            +
+          </button>
+        </div>
       </div>
 
       {/* SL / TP */}
       <div className="space-y-2 pt-1 border-t border-[#1f293d]">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1">
           <span className="text-[11px] font-semibold text-slate-300">
             Risk Protection (SL &amp; TP)
           </span>
           <div className="flex gap-1">
-            <button
-              type="button"
-              onClick={() => applyQuickSlTp(20, 40)}
-              className="px-2 py-0.5 text-[10px] rounded bg-[#182136] hover:bg-[#23304d] text-blue-300"
-            >
-              20/40 pips
-            </button>
-            <button
-              type="button"
-              onClick={() => applyQuickSlTp(30, 60)}
-              className="px-2 py-0.5 text-[10px] rounded bg-[#182136] hover:bg-[#23304d] text-blue-300"
-            >
-              30/60 pips
-            </button>
+            {[
+              { s: 10, t: 20, label: '10/20' },
+              { s: 20, t: 40, label: '20/40' },
+              { s: 30, t: 60, label: '30/60' },
+            ].map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => applyQuickSlTp(p.s, p.t)}
+                className={`px-2 py-0.5 text-[10px] rounded transition ${
+                  slPipsPreset?.[0] === p.s && slPipsPreset?.[1] === p.t
+                    ? 'bg-blue-600 text-white font-bold'
+                    : 'bg-[#182136] hover:bg-[#23304d] text-blue-300'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+            {(sl || tp || slPipsPreset) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSlPipsPreset(null);
+                  setSl('');
+                  setTp('');
+                }}
+                className="px-2 py-0.5 text-[10px] rounded bg-rose-500/15 text-rose-300"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
 
@@ -319,7 +381,10 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
               step="any"
               placeholder="Optional"
               value={sl}
-              onChange={(e) => setSl(e.target.value)}
+              onChange={(e) => {
+                setSlPipsPreset(null);
+                setSl(e.target.value);
+              }}
               className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b0e14] border border-[#243047] text-xs font-mono text-white"
             />
           </div>
@@ -330,7 +395,10 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
               step="any"
               placeholder="Optional"
               value={tp}
-              onChange={(e) => setTp(e.target.value)}
+              onChange={(e) => {
+                setSlPipsPreset(null);
+                setTp(e.target.value);
+              }}
               className="w-full px-2.5 py-1.5 rounded-lg bg-[#0b0e14] border border-[#243047] text-xs font-mono text-white"
             />
           </div>
@@ -342,11 +410,17 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
         <div className="flex justify-between">
           <span className="text-slate-400">Required Margin:</span>
           <span
-            className={`font-semibold ${
+            className={`font-semibold font-mono ${
               preview.requiredMargin > metrics.freeMargin ? 'text-rose-400' : 'text-white'
             }`}
           >
             ${preview.requiredMargin.toFixed(2)}
+          </span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-slate-400">Free Margin Available:</span>
+          <span className="font-semibold font-mono text-slate-300">
+            ${metrics.freeMargin.toFixed(2)}
           </span>
         </div>
         {preview.slUSD !== null && preview.slPips !== null && (
@@ -392,21 +466,48 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
         </div>
       )}
 
-      <button
-        type="submit"
-        disabled={submitting || !instrument.isOpen}
-        className={`w-full py-2.5 rounded-xl text-sm font-bold text-white transition disabled:opacity-40 ${
-          side === 'BUY'
-            ? 'bg-emerald-600 hover:bg-emerald-500'
-            : 'bg-rose-600 hover:bg-rose-500'
-        }`}
-      >
-        {submitting
-          ? 'Sending Order...'
-          : orderMode === 'MARKET'
-          ? `${side} ${numericLots.toFixed(2)} ${instrument.symbol}`
-          : `Place ${pendingType.replace('_', ' ')}`}
-      </button>
+      {orderMode === 'MARKET' ? (
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            disabled={submitting || !instrument.isOpen}
+            onClick={() => executeOrder('SELL')}
+            className="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition disabled:opacity-40 flex flex-col items-center shadow-lg shadow-rose-900/20"
+          >
+            <span className="text-xs font-black">
+              {submitting && side === 'SELL' ? 'Sending...' : `SELL ${numericLots.toFixed(2)}`}
+            </span>
+            <span className="text-[11px] font-mono opacity-90">
+              @ {quote ? quote.bid.toFixed(instrument.digits) : '---'}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={submitting || !instrument.isOpen}
+            onClick={() => executeOrder('BUY')}
+            className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-40 flex flex-col items-center shadow-lg shadow-emerald-900/20"
+          >
+            <span className="text-xs font-black">
+              {submitting && side === 'BUY' ? 'Sending...' : `BUY ${numericLots.toFixed(2)}`}
+            </span>
+            <span className="text-[11px] font-mono opacity-90">
+              @ {quote ? quote.ask.toFixed(instrument.digits) : '---'}
+            </span>
+          </button>
+        </div>
+      ) : (
+        <button
+          type="submit"
+          disabled={submitting || !instrument.isOpen}
+          className={`w-full py-2.5 rounded-xl text-sm font-bold text-white transition disabled:opacity-40 ${
+            side === 'BUY'
+              ? 'bg-emerald-600 hover:bg-emerald-500'
+              : 'bg-rose-600 hover:bg-rose-500'
+          }`}
+        >
+          {submitting ? 'Sending Order...' : `Place ${pendingType.replace('_', ' ')}`}
+        </button>
+      )}
     </form>
   );
 };
