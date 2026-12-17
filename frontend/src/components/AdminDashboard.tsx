@@ -1742,9 +1742,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <h3 className="text-base font-black">KYC Review — {kycPreviewUser.name}</h3>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>Email: <strong>{kycPreviewUser.email}</strong></div>
+              <div>Phone: <strong>{kycPreviewUser.phone || 'N/A'}</strong></div>
               <div>Country: <strong>{kycPreviewUser.country}</strong></div>
               <div>Document Type: <strong>{kycPreviewUser.kycDocType || 'N/A'}</strong></div>
-              <div>Document Number: <strong className="font-mono">{kycPreviewUser.kycDocNumber || 'N/A'}</strong></div>
+              <div className="col-span-2">Document Number: <strong className="font-mono">{kycPreviewUser.kycDocNumber || 'N/A'}</strong></div>
             </div>
             {kycPreviewUser.kycDocImage ? (
               <img src={kycPreviewUser.kycDocImage} alt="KYC Document" className="max-h-64 rounded-xl border border-[#262c3e] mx-auto" />

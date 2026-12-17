@@ -1142,9 +1142,10 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
             <h3 className="text-base font-black">KYC Verification — {kycPreviewUser.name}</h3>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>Email: <strong>{kycPreviewUser.email}</strong></div>
+              <div>Phone: <strong>{kycPreviewUser.phone || 'N/A'}</strong></div>
               <div>Country: <strong>{kycPreviewUser.country}</strong></div>
               <div>Document Type: <strong>{kycPreviewUser.kycDocType || 'N/A'}</strong></div>
-              <div>Document Number: <strong className="font-mono">{kycPreviewUser.kycDocNumber || 'N/A'}</strong></div>
+              <div className="col-span-2">Document Number: <strong className="font-mono">{kycPreviewUser.kycDocNumber || 'N/A'}</strong></div>
             </div>
             {kycPreviewUser.kycDocImage ? (
               <img src={kycPreviewUser.kycDocImage} alt="KYC" className="max-h-64 rounded-xl border border-[#252c40] mx-auto" />

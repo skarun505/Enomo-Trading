@@ -82,7 +82,7 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TraderFilter>('ALL');
-  const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('TABLE');
+  const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('CARDS');
 
   const counts = {
     ALL: users.length,

@@ -8,6 +8,7 @@ import {
   Globe,
   Lock,
   Mail,
+  Phone,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -69,6 +70,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [newPassword, setNewPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [country, setCountry] = useState('India');
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState('');
@@ -118,7 +120,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         // Step 1: Request 6-digit Email OTP via Brevo
         const res = await apiFetch<{ ok: boolean; message: string }>('/api/auth/request-otp', {
           method: 'POST',
-          body: JSON.stringify({ email, password, name, country }),
+          body: JSON.stringify({ email, password, name, country, phone }),
         });
         setOtpStep(true);
         setInfoMsg(res.message);
@@ -374,7 +376,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                       try {
                         const res = await apiFetch<{ message: string }>('/api/auth/request-otp', {
                           method: 'POST',
-                          body: JSON.stringify({ email, password, name, country }),
+                          body: JSON.stringify({ email, password, name, country, phone }),
                         });
                         setInfoMsg(res.message);
                       } catch (err: any) {
@@ -390,43 +392,61 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             ) : (
               <>
                 {mode === 'REGISTER' && portalType === 'TRADER' && (
-                  <div className="grid sm:grid-cols-2 gap-3">
+                  <>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                          Full Name
+                        </label>
+                        <div className="relative">
+                          <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                          <input
+                            type="text"
+                            required
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="Alex Morgan"
+                            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                          Country
+                        </label>
+                        <div className="relative">
+                          <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3 pointer-events-none" />
+                          <select
+                            value={country}
+                            onChange={(e) => setCountry(e.target.value)}
+                            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                          >
+                            {COUNTRIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                        Full Name
+                        Mobile Number
                       </label>
                       <div className="relative">
-                        <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                        <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
                         <input
-                          type="text"
+                          type="tel"
                           required
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Alex Morgan"
-                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder="+91 98765 43210"
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
                         />
                       </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                        Country
-                      </label>
-                      <div className="relative">
-                        <Globe className="w-4 h-4 text-slate-500 absolute left-3 top-3 pointer-events-none" />
-                        <select
-                          value={country}
-                          onChange={(e) => setCountry(e.target.value)}
-                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#0b0f17] border border-[#243047] text-sm text-white focus:outline-none focus:border-blue-500"
-                        >
-                          {COUNTRIES.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
+                  </>
                 )}
 
                 <div>

@@ -44,7 +44,7 @@ export class ForexBrokerEngine extends EventEmitter {
   private sessions: Map<string, string> = new Map(); // token -> userId
   private pendingRegistrations: Map<
     string,
-    { email: string; password: string; name: string; country: string; otp: string; expiresAt: number }
+    { email: string; password: string; name: string; country: string; phone: string; otp: string; expiresAt: number }
   > = new Map();
   private pendingPasswordResets: Map<
     string,
@@ -378,6 +378,7 @@ export class ForexBrokerEngine extends EventEmitter {
     password: string;
     name: string;
     country?: string;
+    phone?: string;
   }) {
     const email = (input.email || '').trim().toLowerCase();
     if (!email || !email.includes('@')) throw new Error('Valid email address is required.');
@@ -392,11 +393,13 @@ export class ForexBrokerEngine extends EventEmitter {
 
     const otp = crypto.randomInt(100000, 1000000).toString();
     const name = securityFirewall.sanitizeString(input.name) || email.split('@')[0];
+    const phone = securityFirewall.sanitizeString(input.phone || '');
     this.pendingRegistrations.set(email, {
       email,
       password: input.password,
       name,
       country: input.country || 'International',
+      phone,
       otp,
       expiresAt: Date.now() + 10 * 60 * 1000,
     });
@@ -427,6 +430,7 @@ export class ForexBrokerEngine extends EventEmitter {
       password: pending.password,
       name: pending.name,
       country: pending.country,
+      phone: pending.phone,
     });
   }
 
