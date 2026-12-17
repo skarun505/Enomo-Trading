@@ -423,6 +423,7 @@ export class ForexMarketEngine extends EventEmitter {
   private candles: Map<string, Map<Timeframe, Candle[]>> = new Map();
   private spreadMarkupPips = 0;
   private timer: NodeJS.Timeout | null = null;
+  private rateRefreshTimer: NodeJS.Timeout | null = null;
   private isActiveFn: () => boolean = () => true;
   private idleTickCounter = 0;
 
@@ -621,32 +622,58 @@ export class ForexMarketEngine extends EventEmitter {
     return quote;
   }
 
-  public async seedLiveRatesIfAvailable() {
+  public async seedLiveRatesIfAvailable(reseedHistory = true) {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal });
+      const timeout = setTimeout(() => controller.abort(), 4500);
+      const [fxRes, xauRes, xagRes] = await Promise.allSettled([
+        fetch('https://open.er-api.com/v6/latest/USD', { signal: controller.signal }),
+        fetch('https://api.gold-api.com/price/XAU', { signal: controller.signal }),
+        fetch('https://api.gold-api.com/price/XAG', { signal: controller.signal }),
+      ]);
       clearTimeout(timeout);
-      if (!res.ok) return;
-      const data = (await res.json()) as { rates?: Record<string, number> };
-      const rates = data?.rates;
-      if (!rates) return;
 
-      const updatedBase: Record<string, number> = {
-        'EUR/USD': rates.EUR ? 1 / rates.EUR : BASE_PRICES['EUR/USD'],
-        'GBP/USD': rates.GBP ? 1 / rates.GBP : BASE_PRICES['GBP/USD'],
-        'USD/JPY': rates.JPY ?? BASE_PRICES['USD/JPY'],
-        'USD/CHF': rates.CHF ?? BASE_PRICES['USD/CHF'],
-        'AUD/USD': rates.AUD ? 1 / rates.AUD : BASE_PRICES['AUD/USD'],
-        'USD/CAD': rates.CAD ?? BASE_PRICES['USD/CAD'],
-        'EUR/GBP': rates.EUR && rates.GBP ? rates.GBP / rates.EUR : BASE_PRICES['EUR/GBP'],
-      };
+      let updatedCount = 0;
 
-      for (const [sym, price] of Object.entries(updatedBase)) {
-        BASE_PRICES[sym] = price;
+      if (fxRes.status === 'fulfilled' && fxRes.value.ok) {
+        const data = (await fxRes.value.json()) as { rates?: Record<string, number> };
+        const rates = data?.rates;
+        if (rates) {
+          const allRates: Record<string, number> = { ...rates, USD: 1 };
+          for (const inst of this.instruments.values()) {
+            if (inst.category === 'METALS') continue;
+            const rBase = allRates[inst.base];
+            const rQuote = allRates[inst.quote];
+            if (rBase && rQuote) {
+              BASE_PRICES[inst.symbol] = rQuote / rBase;
+              updatedCount++;
+            }
+          }
+        }
       }
-      this.seedInitialHistory();
-      console.log('[ForexMarketEngine] Seeded live FX reference rates from open.er-api.com');
+
+      if (xauRes.status === 'fulfilled' && xauRes.value.ok) {
+        const xau = (await xauRes.value.json()) as { price?: number };
+        if (xau?.price && xau.price > 0) {
+          BASE_PRICES['XAU/USD'] = xau.price;
+          updatedCount++;
+        }
+      }
+
+      if (xagRes.status === 'fulfilled' && xagRes.value.ok) {
+        const xag = (await xagRes.value.json()) as { price?: number };
+        if (xag?.price && xag.price > 0) {
+          BASE_PRICES['XAG/USD'] = xag.price;
+          updatedCount++;
+        }
+      }
+
+      if (updatedCount > 0) {
+        if (reseedHistory) {
+          this.seedInitialHistory();
+        }
+        console.log(`[ForexMarketEngine] Synced ${updatedCount} live FX & Metals spot rates`);
+      }
     } catch {
       console.log('[ForexMarketEngine] Using offline baseline FX rates');
     }
@@ -654,14 +681,23 @@ export class ForexMarketEngine extends EventEmitter {
 
   public start() {
     if (this.timer) return;
-    this.seedLiveRatesIfAvailable().catch(() => {});
+    this.seedLiveRatesIfAvailable(true).catch(() => {});
     this.timer = setInterval(() => this.stepTick(), 700);
+    this.rateRefreshTimer = setInterval(() => {
+      if (this.isActiveFn()) {
+        this.seedLiveRatesIfAvailable(false).catch(() => {});
+      }
+    }, 5 * 60 * 1000);
   }
 
   public stop() {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    if (this.rateRefreshTimer) {
+      clearInterval(this.rateRefreshTimer);
+      this.rateRefreshTimer = null;
     }
   }
 
