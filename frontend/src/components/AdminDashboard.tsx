@@ -82,10 +82,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [securityLogs, setSecurityLogs] = useState<any[]>([]);
 
   // Filters & forms
+  const [overviewPreset, setOverviewPreset] = useState<'ALL' | 'THIS_MONTH' | 'LAST_MONTH'>('ALL');
   const [txStatusFilter, setTxStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [txTypeFilter, setTxTypeFilter] = useState<'ALL' | 'DEPOSIT' | 'WITHDRAWAL'>('ALL');
+  const [txSearch, setTxSearch] = useState('');
+  const [tradeSearch, setTradeSearch] = useState('');
   const [cfType, setCfType] = useState<'ALL' | 'DEPOSIT' | 'WITHDRAWAL'>('ALL');
   const [cfStatus, setCfStatus] = useState<'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED'>('ALL');
+  const [cfTrader, setCfTrader] = useState('ALL');
   const [cfStart, setCfStart] = useState('');
   const [cfEnd, setCfEnd] = useState('');
 
@@ -716,73 +720,156 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* Tab Panels */}
         <div className="p-4 sm:p-6 pb-24 space-y-6">
           {/* OVERVIEW */}
-          {activeTab === 'OVERVIEW' && overview && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className={`border rounded-2xl p-5 ${cardBg}`}>
-                <h3 className="text-sm font-black mb-3 flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-emerald-500" />
-                  Dealing Desk — Live Net Exposure by Symbol
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className={`text-[11px] border-b ${isLight ? 'border-slate-200 text-slate-500' : 'border-[#262c3e] text-gray-400'}`}>
-                      <tr>
-                        <th className="py-2">Symbol</th>
-                        <th className="py-2">Buy Lots</th>
-                        <th className="py-2">Sell Lots</th>
-                        <th className="py-2">Net Lots</th>
-                        <th className="py-2 text-right">Client Floating P&amp;L</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#262c3e]/40">
-                      {overview.exposureBySymbol.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className={`py-8 text-center ${subText}`}>
-                            No open positions across any symbol.
-                          </td>
-                        </tr>
-                      ) : (
-                        overview.exposureBySymbol.map((ex: any) => (
-                          <tr key={ex.symbol}>
-                            <td className="py-2.5 font-bold">{ex.symbol}</td>
-                            <td className="py-2.5 font-mono text-emerald-400">{ex.buyLots.toFixed(2)}</td>
-                            <td className="py-2.5 font-mono text-rose-400">{ex.sellLots.toFixed(2)}</td>
-                            <td className="py-2.5 font-mono">{ex.netLots.toFixed(2)}</td>
-                            <td className={`py-2.5 font-mono font-bold text-right ${ex.floatingPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {ex.floatingPnl >= 0 ? '+' : ''}{formatMoney(ex.floatingPnl).primary}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+          {activeTab === 'OVERVIEW' && overview && (() => {
+            const now = new Date();
+            const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const lastDt = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            const lastMonth = `${lastDt.getFullYear()}-${String(lastDt.getMonth() + 1).padStart(2, '0')}`;
+            const inPeriod = (ts: number) => {
+              if (overviewPreset === 'ALL') return true;
+              const dt = new Date(ts);
+              const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+              return overviewPreset === 'THIS_MONTH' ? ym === thisMonth : ym === lastMonth;
+            };
+            const pUsers = tradersOnly.filter((u) => inPeriod(u.createdAt)).length;
+            const pDep = transactions.filter((t) => t.type === 'DEPOSIT' && t.status === 'APPROVED' && inPeriod(t.createdAt)).reduce((s, t) => s + t.amountUSD, 0);
+            const pWd = transactions.filter((t) => t.type === 'WITHDRAWAL' && t.status === 'APPROVED' && inPeriod(t.createdAt)).reduce((s, t) => s + t.amountUSD, 0);
+            const pHousePnl = closedTrades.filter((ct) => inPeriod(ct.closedAt)).reduce((s, ct) => s - (ct.realizedPnl || 0), 0);
+            const topPending = transactions.filter((t) => t.status === 'PENDING').slice(0, 3);
+            return (
+              <div className="space-y-6">
+                {/* Period Selector & Summary Cards */}
+                <div className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-black">Period Performance Summary</h3>
+                    <div className="flex gap-1.5 text-[11px] font-bold">
+                      {[
+                        { id: 'THIS_MONTH', label: 'This Month' },
+                        { id: 'LAST_MONTH', label: 'Last Month' },
+                        { id: 'ALL', label: 'All Time' },
+                      ].map((p) => (
+                        <button
+                          key={p.id}
+                          onClick={() => setOverviewPreset(p.id as any)}
+                          className={`px-3 py-1 rounded-lg transition ${
+                            overviewPreset === p.id ? 'bg-emerald-500 text-black' : 'bg-black/20 text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-black/20">
+                      <div className={subText}>New Traders</div>
+                      <div className="text-lg font-black font-mono mt-0.5">{pUsers}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-black/20">
+                      <div className={subText}>Period Deposits</div>
+                      <div className="text-lg font-black font-mono text-emerald-400 mt-0.5">{formatMoney(pDep).primary}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-black/20">
+                      <div className={subText}>Period Withdrawals</div>
+                      <div className="text-lg font-black font-mono text-rose-400 mt-0.5">{formatMoney(pWd).primary}</div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-black/20">
+                      <div className={subText}>Period House P&amp;L</div>
+                      <div className={`text-lg font-black font-mono mt-0.5 ${pHousePnl >= 0 ? 'text-amber-400' : 'text-rose-400'}`}>
+                        {pHousePnl >= 0 ? '+' : ''}{formatMoney(pHousePnl).primary}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              <div className={`border rounded-2xl p-5 space-y-4 ${cardBg}`}>
-                <h3 className="text-sm font-black">Quick Jump Controls</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    { label: 'Manage Traders & KYC', tab: 'USERS', desc: `${tradersOnly.length} accounts`, color: 'emerald' },
-                    { label: 'Cashier & Bank Settings', tab: 'PAYMENTS', desc: `${pendingCount} pending`, color: 'amber' },
-                    { label: 'Risk & Win-Rate Engine', tab: 'RISK', desc: riskConfig?.bBookControlEnabled ? `${riskConfig.targetWinRate}% target` : 'OFF', color: 'rose' },
-                    { label: 'Promo Coupons & Markets', tab: 'COUPONS', desc: `${coupons.length} promos`, color: 'sky' },
-                  ].map((item) => (
-                    <button
-                      key={item.tab}
-                      onClick={() => setActiveTab(item.tab as AdminTab)}
-                      className={`p-4 rounded-xl border text-left transition hover:border-emerald-500/50 ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0e121b] border-[#262c3e]'
-                      }`}
-                    >
-                      <div className="text-xs font-black">{item.label}</div>
-                      <div className={`text-[11px] mt-1 ${subText}`}>{item.desc}</div>
-                    </button>
-                  ))}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className={`border rounded-2xl p-5 ${cardBg}`}>
+                    <h3 className="text-sm font-black mb-3 flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-emerald-500" />
+                      Dealing Desk — Live Net Exposure by Symbol
+                    </h3>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className={`text-[11px] border-b ${isLight ? 'border-slate-200 text-slate-500' : 'border-[#262c3e] text-gray-400'}`}>
+                          <tr>
+                            <th className="py-2">Symbol</th>
+                            <th className="py-2">Buy Lots</th>
+                            <th className="py-2">Sell Lots</th>
+                            <th className="py-2">Net Lots</th>
+                            <th className="py-2 text-right">Client Floating P&amp;L</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#262c3e]/40">
+                          {overview.exposureBySymbol.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className={`py-8 text-center ${subText}`}>
+                                No open positions across any symbol.
+                              </td>
+                            </tr>
+                          ) : (
+                            overview.exposureBySymbol.map((ex: any) => (
+                              <tr key={ex.symbol}>
+                                <td className="py-2.5 font-bold">{ex.symbol}</td>
+                                <td className="py-2.5 font-mono text-emerald-400">{ex.buyLots.toFixed(2)}</td>
+                                <td className="py-2.5 font-mono text-rose-400">{ex.sellLots.toFixed(2)}</td>
+                                <td className="py-2.5 font-mono">{ex.netLots.toFixed(2)}</td>
+                                <td className={`py-2.5 font-mono font-bold text-right ${ex.floatingPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                  {ex.floatingPnl >= 0 ? '+' : ''}{formatMoney(ex.floatingPnl).primary}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className={`border rounded-2xl p-5 space-y-4 ${cardBg}`}>
+                      <h3 className="text-sm font-black">Quick Jump Controls</h3>
+                      <div className="grid grid-cols-2 gap-3">
+                        {[
+                          { label: 'Manage Traders & KYC', tab: 'USERS', desc: `${tradersOnly.length} accounts` },
+                          { label: 'Cashier & Bank Settings', tab: 'PAYMENTS', desc: `${pendingCount} pending` },
+                          { label: 'Risk & Win-Rate Engine', tab: 'RISK', desc: riskConfig?.bBookControlEnabled ? `${riskConfig.targetWinRate}% target` : 'OFF' },
+                          { label: 'Promo Coupons & Markets', tab: 'COUPONS', desc: `${coupons.length} promos` },
+                        ].map((item) => (
+                          <button
+                            key={item.tab}
+                            onClick={() => setActiveTab(item.tab as AdminTab)}
+                            className={`p-4 rounded-xl border text-left transition hover:border-emerald-500/50 ${
+                              isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0e121b] border-[#262c3e]'
+                            }`}
+                          >
+                            <div className="text-xs font-black">{item.label}</div>
+                            <div className={`text-[11px] mt-1 ${subText}`}>{item.desc}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {topPending.length > 0 && (
+                      <div className={`border rounded-2xl p-5 space-y-2.5 ${cardBg}`}>
+                        <h3 className="text-sm font-black text-amber-400">Pending Cashier Preview ({pendingCount})</h3>
+                        {topPending.map((t) => (
+                          <div key={t.id} className="p-2.5 rounded-xl bg-black/20 flex items-center justify-between gap-2 text-xs">
+                            <div>
+                              <div className="font-bold">{t.type} • {formatMoney(t.amountUSD).primary}</div>
+                              <div className={`text-[10px] ${subText}`}>{t.userEmail}</div>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <button onClick={() => handleReviewTx(t.id, 'APPROVED')} className="px-2.5 py-1 rounded-lg bg-emerald-500 text-black text-[10px] font-black">Approve</button>
+                              <button onClick={() => handleReviewTx(t.id, 'REJECTED')} className="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-400 text-[10px] font-bold">Reject</button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* USERS */}
           {activeTab === 'USERS' && (
@@ -917,11 +1004,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             const filtered = transactions.filter((t) => {
               if (cfType !== 'ALL' && t.type !== cfType) return false;
               if (cfStatus !== 'ALL' && t.status !== cfStatus) return false;
+              if (cfTrader !== 'ALL' && t.userId !== cfTrader) return false;
               const d = new Date(t.createdAt).toISOString().slice(0, 10);
               if (cfStart && d < cfStart) return false;
               if (cfEnd && d > cfEnd) return false;
               return true;
             });
+            const exportCashflowCsv = () => {
+              const header = ['Date', 'Trader', 'Type', 'Method', 'Amount USD', 'Status', 'UTR/Ref'];
+              const rows = filtered.map((t) => [
+                new Date(t.createdAt).toISOString(),
+                t.userEmail,
+                t.type,
+                `"${t.method}"`,
+                t.amountUSD.toFixed(2),
+                t.status,
+                t.utrRef || '',
+              ]);
+              const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `enomo_cashflow_${new Date().toISOString().slice(0, 10)}.csv`;
+              a.click();
+              URL.revokeObjectURL(url);
+            };
+            const applyPreset = (preset: 'TODAY' | '7D' | 'THIS_MONTH' | 'ALL') => {
+              const now = new Date();
+              const today = now.toISOString().slice(0, 10);
+              if (preset === 'ALL') { setCfStart(''); setCfEnd(''); return; }
+              if (preset === 'TODAY') { setCfStart(today); setCfEnd(today); return; }
+              if (preset === '7D') {
+                const d = new Date(now.getTime() - 6 * 86400000).toISOString().slice(0, 10);
+                setCfStart(d); setCfEnd(today); return;
+              }
+              const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+              setCfStart(`${ym}-01`); setCfEnd(`${ym}-31`);
+            };
+            const userAgg: Record<string, { email: string; dep: number; wd: number }> = {};
+            for (const t of filtered) {
+              if (t.status !== 'APPROVED') continue;
+              if (!userAgg[t.userId]) userAgg[t.userId] = { email: t.userEmail, dep: 0, wd: 0 };
+              if (t.type === 'DEPOSIT') userAgg[t.userId].dep += t.amountUSD;
+              else if (t.type === 'WITHDRAWAL') userAgg[t.userId].wd += t.amountUSD;
+            }
+            const userWiseRows = Object.values(userAgg);
             const depTotal = filtered.filter((t) => t.type === 'DEPOSIT' && t.status === 'APPROVED').reduce((s, t) => s + t.amountUSD, 0);
             const wdTotal = filtered.filter((t) => t.type === 'WITHDRAWAL' && t.status === 'APPROVED').reduce((s, t) => s + t.amountUSD, 0);
             return (
@@ -994,26 +1122,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className={`border rounded-2xl p-4 flex flex-wrap items-center gap-3 ${cardBg}`}>
-                  <select value={cfType} onChange={(e) => setCfType(e.target.value as any)} className={inputCls}>
-                    <option value="ALL">All Types</option>
-                    <option value="DEPOSIT">Deposits Only</option>
-                    <option value="WITHDRAWAL">Withdrawals Only</option>
-                  </select>
-                  <select value={cfStatus} onChange={(e) => setCfStatus(e.target.value as any)} className={inputCls}>
-                    <option value="ALL">All Statuses</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="REJECTED">Rejected</option>
-                  </select>
-                  <input type="date" value={cfStart} onChange={(e) => setCfStart(e.target.value)} className={inputCls} />
-                  <input type="date" value={cfEnd} onChange={(e) => setCfEnd(e.target.value)} className={inputCls} />
-                  <div className="ml-auto flex gap-4 text-xs font-mono font-bold">
-                    <span className="text-emerald-400">In: {formatMoney(depTotal).primary}</span>
-                    <span className="text-rose-400">Out: {formatMoney(wdTotal).primary}</span>
-                    <span className="text-amber-400">Net: {formatMoney(depTotal - wdTotal).primary}</span>
+                <div className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { id: 'TODAY', label: 'Today' },
+                      { id: '7D', label: 'Last 7 Days' },
+                      { id: 'THIS_MONTH', label: 'This Month' },
+                      { id: 'ALL', label: 'All Time' },
+                    ].map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => applyPreset(p.id as any)}
+                        className="px-2.5 py-1 rounded-lg bg-black/20 hover:bg-emerald-500/20 text-[11px] font-bold"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                    <button
+                      onClick={exportCashflowCsv}
+                      className="ml-auto px-3 py-1 rounded-lg bg-emerald-500 text-black text-[11px] font-black"
+                    >
+                      Export CSV
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <select value={cfTrader} onChange={(e) => setCfTrader(e.target.value)} className={inputCls}>
+                      <option value="ALL">All Traders</option>
+                      {tradersOnly.map((u) => (
+                        <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+                      ))}
+                    </select>
+                    <select value={cfType} onChange={(e) => setCfType(e.target.value as any)} className={inputCls}>
+                      <option value="ALL">All Types</option>
+                      <option value="DEPOSIT">Deposits Only</option>
+                      <option value="WITHDRAWAL">Withdrawals Only</option>
+                    </select>
+                    <select value={cfStatus} onChange={(e) => setCfStatus(e.target.value as any)} className={inputCls}>
+                      <option value="ALL">All Statuses</option>
+                      <option value="APPROVED">Approved</option>
+                      <option value="PENDING">Pending</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                    <input type="date" value={cfStart} onChange={(e) => setCfStart(e.target.value)} className={inputCls} />
+                    <input type="date" value={cfEnd} onChange={(e) => setCfEnd(e.target.value)} className={inputCls} />
+                    <div className="ml-auto flex gap-4 text-xs font-mono font-bold">
+                      <span className="text-emerald-400">In: {formatMoney(depTotal).primary}</span>
+                      <span className="text-rose-400">Out: {formatMoney(wdTotal).primary}</span>
+                      <span className="text-amber-400">Net: {formatMoney(depTotal - wdTotal).primary}</span>
+                    </div>
                   </div>
                 </div>
+
+                {userWiseRows.length > 0 && (
+                  <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
+                    <div className={`px-4 py-2.5 border-b text-xs font-black ${isLight ? 'border-slate-200' : 'border-[#262c3e]'}`}>
+                      User-Wise Cashflow Summary ({userWiseRows.length})
+                    </div>
+                    <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
+                      <thead className={`text-[11px] uppercase ${isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#121622] text-gray-300'}`}>
+                        <tr>
+                          <th className="p-2.5">Trader</th>
+                          <th className="p-2.5">Deposits</th>
+                          <th className="p-2.5">Withdrawals</th>
+                          <th className="p-2.5 text-right">Net Retained</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {userWiseRows.map((ur) => (
+                          <tr key={ur.email}>
+                            <td className="p-2.5 font-bold">{ur.email}</td>
+                            <td className="p-2.5 font-mono text-emerald-400">{formatMoney(ur.dep).primary}</td>
+                            <td className="p-2.5 font-mono text-rose-400">{formatMoney(ur.wd).primary}</td>
+                            <td className="p-2.5 font-mono font-bold text-right">{formatMoney(ur.dep - ur.wd).primary}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 <div className={`border rounded-2xl overflow-hidden ${cardBg}`}>
                   <table className={`w-full text-left text-xs border-collapse [&_th]:border [&_td]:border ${isLight ? '[&_th]:border-slate-200 [&_td]:border-slate-200' : '[&_th]:border-[#262c3e] [&_td]:border-[#262c3e]'}`}>
@@ -1075,6 +1261,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-4">
                 <div className="flex flex-wrap gap-2">
+                  <input
+                    value={txSearch}
+                    onChange={(e) => setTxSearch(e.target.value)}
+                    placeholder="Search trader, UTR or method..."
+                    className={`${inputCls} w-full sm:w-64`}
+                  />
                   <select value={txStatusFilter} onChange={(e) => setTxStatusFilter(e.target.value as any)} className={inputCls}>
                     <option value="ALL">All Status</option>
                     <option value="PENDING">Pending Only</option>
@@ -1092,6 +1284,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {transactions
                     .filter((t) => (txStatusFilter === 'ALL' ? true : t.status === txStatusFilter))
                     .filter((t) => (txTypeFilter === 'ALL' ? true : t.type === txTypeFilter))
+                    .filter((t) => {
+                      const q = txSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        t.userEmail.toLowerCase().includes(q) ||
+                        (t.utrRef || '').toLowerCase().includes(q) ||
+                        t.method.toLowerCase().includes(q)
+                      );
+                    })
                     .map((t) => (
                       <div key={t.id} className={`border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
                         <div>
@@ -1180,6 +1381,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TRADES */}
           {activeTab === 'TRADES' && (
             <div className="space-y-4">
+              <input
+                value={tradeSearch}
+                onChange={(e) => setTradeSearch(e.target.value)}
+                placeholder="Filter trades by symbol, side or trader ID..."
+                className={`${inputCls} w-full sm:w-80`}
+              />
               <div className={`border rounded-2xl p-4 ${cardBg}`}>
                 <h3 className="text-sm font-black mb-3">Open Positions ({positions.length})</h3>
                 <div className="overflow-x-auto">
@@ -1195,7 +1402,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#262c3e]/40">
-                      {positions.map((p) => (
+                      {positions
+                        .filter((p) => {
+                          const q = tradeSearch.trim().toLowerCase();
+                          return !q || p.symbol.toLowerCase().includes(q) || p.side.toLowerCase().includes(q) || p.userId.toLowerCase().includes(q);
+                        })
+                        .map((p) => (
                         <tr key={p.id}>
                           <td className="p-2">{p.userId}</td>
                           <td className="p-2 font-bold">{p.symbol}</td>

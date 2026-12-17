@@ -63,6 +63,8 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
   const [txStatusFilter, setTxStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
+  const [txSearch, setTxSearch] = useState('');
+  const [tradeSearch, setTradeSearch] = useState('');
   const [msg, setMsg] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
 
   // Modals
@@ -655,19 +657,36 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
           {activeTab === 'CASHIER' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-black">Deposit &amp; Withdrawal Queue</h3>
-                  <select value={txStatusFilter} onChange={(e) => setTxStatusFilter(e.target.value as any)} className={inputCls}>
-                    <option value="PENDING">Pending Only</option>
-                    <option value="ALL">All Transactions</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="REJECTED">Rejected</option>
-                  </select>
+                  <div className="flex gap-2">
+                    <input
+                      value={txSearch}
+                      onChange={(e) => setTxSearch(e.target.value)}
+                      placeholder="Search trader, UTR or method..."
+                      className={`${inputCls} w-48 sm:w-64`}
+                    />
+                    <select value={txStatusFilter} onChange={(e) => setTxStatusFilter(e.target.value as any)} className={inputCls}>
+                      <option value="PENDING">Pending Only</option>
+                      <option value="ALL">All Transactions</option>
+                      <option value="APPROVED">Approved</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
                   {transactions
                     .filter((t) => (txStatusFilter === 'ALL' ? true : t.status === txStatusFilter))
+                    .filter((t) => {
+                      const q = txSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        t.userEmail.toLowerCase().includes(q) ||
+                        (t.utrRef || '').toLowerCase().includes(q) ||
+                        t.method.toLowerCase().includes(q)
+                      );
+                    })
                     .map((t) => (
                       <div key={t.id} className={`border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
                         <div>
@@ -842,6 +861,12 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
           {/* TRADES */}
           {activeTab === 'TRADES' && (
             <div className="space-y-4">
+              <input
+                value={tradeSearch}
+                onChange={(e) => setTradeSearch(e.target.value)}
+                placeholder="Filter trades by symbol, side or trader ID..."
+                className={`${inputCls} w-full sm:w-80`}
+              />
               <div className={`border rounded-2xl p-4 ${cardBg}`}>
                 <h3 className="text-sm font-black mb-3">Live Open Positions ({positions.length})</h3>
                 <div className="overflow-x-auto">
@@ -857,7 +882,12 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#252c40]/50">
-                      {positions.map((p) => (
+                      {positions
+                        .filter((p) => {
+                          const q = tradeSearch.trim().toLowerCase();
+                          return !q || p.symbol.toLowerCase().includes(q) || p.side.toLowerCase().includes(q) || p.userId.toLowerCase().includes(q);
+                        })
+                        .map((p) => (
                         <tr key={p.id}>
                           <td className="p-2">{p.userId}</td>
                           <td className="p-2 font-bold">{p.symbol}</td>
