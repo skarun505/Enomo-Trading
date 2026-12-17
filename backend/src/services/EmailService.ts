@@ -20,13 +20,17 @@ class EmailService {
   }
 
   public refreshConfig() {
+    const envSender = process.env.SENDER_EMAIL;
     this.config = {
       smtpHost: process.env.BREVO_SMTP_HOST || 'smtp-relay.brevo.com',
       smtpPort: Number(process.env.BREVO_SMTP_PORT) || 587,
-      smtpUser: process.env.BREVO_SMTP_USER || process.env.SENDER_EMAIL || 'noreply@enomoforex.com',
+      smtpUser: process.env.BREVO_SMTP_USER || 'c8e518001@smtp-brevo.com',
       smtpPass: process.env.BREVO_SMTP_PASS || '',
       apiKey: process.env.BREVO_API_KEY || '',
-      senderEmail: process.env.SENDER_EMAIL || 'noreply@enomoforex.com',
+      senderEmail:
+        envSender && envSender !== 'noreply@enomoforex.com'
+          ? envSender
+          : 'enomo.support@gmail.com',
       senderName: process.env.SENDER_NAME || 'Enomo Forex Official Desk',
     };
   }
@@ -101,7 +105,11 @@ class EmailService {
         });
         clearTimeout(t);
         if (res.ok) return { success: true };
-      } catch {}
+        const errBody = await res.text().catch(() => '');
+        console.error('[EmailService] Brevo API error:', res.status, errBody);
+      } catch (err: any) {
+        console.error('[EmailService] Brevo API exception:', err?.message || err);
+      }
     }
 
     if (this.transporter && this.config.smtpPass) {
