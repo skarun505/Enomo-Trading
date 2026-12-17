@@ -3,11 +3,13 @@ import {
   CheckCircle2,
   Download,
   KeyRound,
+  LayoutGrid,
   Lock,
   Plus,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Table2,
   Trash2,
   Unlock,
   Users,
@@ -28,6 +30,7 @@ interface TradersKycSectionProps {
   onToggleCreateUser: () => void;
   createUserForm?: React.ReactNode;
   onOpenKyc: (u: UserAccount) => void;
+  onToggleKyc?: (u: UserAccount) => void;
   onToggleFreeze: (u: UserAccount) => void;
   onToggleCrypto: (u: UserAccount) => void;
   onOpenDetails: (u: UserAccount) => void;
@@ -53,6 +56,7 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
   onToggleCreateUser,
   createUserForm,
   onOpenKyc,
+  onToggleKyc,
   onToggleFreeze,
   onToggleCrypto,
   onOpenDetails,
@@ -78,6 +82,7 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TraderFilter>('ALL');
+  const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('TABLE');
 
   const counts = {
     ALL: users.length,
@@ -219,6 +224,24 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
               className={`${inputCls} pl-8 w-full sm:w-72`}
             />
           </div>
+          <div className="hidden lg:inline-flex rounded-xl border border-slate-500/30 p-0.5 text-[11px] font-bold">
+            <button
+              onClick={() => setViewMode('TABLE')}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg transition ${
+                viewMode === 'TABLE' ? accentBtn : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" /> Table
+            </button>
+            <button
+              onClick={() => setViewMode('CARDS')}
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg transition ${
+                viewMode === 'CARDS' ? accentBtn : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> Cards
+            </button>
+          </div>
           <button
             onClick={exportCsv}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-500/30 text-xs font-bold hover:bg-white/5 transition"
@@ -254,8 +277,8 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
         </div>
       ) : (
         <>
-          {/* Mobile Stacked Cards (lg:hidden) */}
-          <div className="lg:hidden space-y-3">
+          {/* Card View (always on mobile <lg, or when viewMode === 'CARDS' on desktop) */}
+          <div className={viewMode === 'CARDS' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3' : 'lg:hidden space-y-3'}>
             {filtered.map((u) => (
               <div key={u.id} className={`border rounded-2xl p-4 space-y-3 ${cardBg}`}>
                 <div className="flex items-start justify-between gap-2">
@@ -312,7 +335,8 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
             ))}
           </div>
 
-          {/* Desktop Bordered Table (hidden lg:block) */}
+          {/* Desktop Bordered Table (hidden lg:block when viewMode === 'TABLE') */}
+          {viewMode === 'TABLE' && (
           <div className={`hidden lg:block border rounded-2xl overflow-hidden ${cardBg}`}>
             <div className="overflow-x-auto">
               <table
@@ -369,6 +393,15 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
                           >
                             Review
                           </button>
+                          {onToggleKyc && (
+                            <button
+                              onClick={() => onToggleKyc(u)}
+                              className="text-[10px] font-bold text-emerald-400 hover:underline"
+                              title="Instant Manual KYC Toggle"
+                            >
+                              • {u.kycStatus === 'VERIFIED' ? 'Unverify' : 'Verify'}
+                            </button>
+                          )}
                         </div>
                         <div className={`text-[10px] font-mono ${subText}`}>
                           {u.kycDocType ? `${u.kycDocType}: ${u.kycDocNumber || '—'}` : 'No document submitted'}
@@ -453,6 +486,7 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
               </table>
             </div>
           </div>
+          )}
         </>
       )}
     </div>

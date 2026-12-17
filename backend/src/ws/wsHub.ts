@@ -30,5 +30,15 @@ export function attachWebSocketHub(
     }
   });
 
+  broker.on('user_update', (data) => {
+    if (wss.clients.size === 0) return;
+    const payload = JSON.stringify({ type: 'user_update', ...data });
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(payload);
+      }
+    }
+  });
+
   return wss;
 }

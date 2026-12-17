@@ -118,7 +118,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserPw, setNewUserPw] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
+  const [newUserDemo, setNewUserDemo] = useState('10000');
+  const [newUserReal, setNewUserReal] = useState('0');
+  const [newUserVip, setNewUserVip] = useState<'STANDARD' | 'PRO' | 'VIP'>('STANDARD');
+  const [newUserKyc, setNewUserKyc] = useState(false);
   const [newUserRole, setNewUserRole] = useState<'TRADER' | 'MANAGER'>('TRADER');
+  const [kycRejectReason, setKycRejectReason] = useState('');
 
   // Create coupon form
   const [newCode, setNewCode] = useState('');
@@ -281,13 +287,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           email: newUserEmail,
           name: newUserName,
           password: newUserPw,
+          phone: newUserPhone,
+          demoBalance: Number(newUserDemo) || 10000,
+          realBalance: Number(newUserReal) || 0,
+          vipLevel: newUserVip,
+          kycVerified: newUserKyc,
           role: newUserRole,
         }),
       });
-      notify(`Created ${newUserRole} account for ${newUserEmail}`);
+      notify(`Created ${newUserRole} account for ${newUserEmail} & emailed credentials.`);
       setNewUserEmail('');
       setNewUserName('');
       setNewUserPw('');
+      setNewUserPhone('');
+      setNewUserDemo('10000');
+      setNewUserReal('0');
+      setNewUserKyc(false);
       setShowCreateUser(false);
       fetchAdminData();
     } catch (err: any) {
@@ -346,14 +361,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleReviewKyc = async (userId: string, decision: 'VERIFIED' | 'REJECTED') => {
+  const handleReviewKyc = async (userId: string, decision: 'VERIFIED' | 'REJECTED' | 'UNVERIFIED', reason?: string) => {
     try {
       await apiFetch(`/api/desk/users/${userId}/kyc`, {
         method: 'POST',
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, reason }),
       });
       notify(`KYC marked ${decision}`);
       setKycPreviewUser(null);
+      setKycRejectReason('');
       fetchAdminData();
     } catch (err: any) {
       notify(err.message, 'err');
@@ -782,21 +798,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onToggleCreateUser={() => setShowCreateUser(!showCreateUser)}
               createUserForm={
                 showCreateUser ? (
-                  <form onSubmit={handleCreateUser} className={`border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 ${cardBg}`}>
+                  <form onSubmit={handleCreateUser} className={`border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 lg:grid-cols-5 gap-3 ${cardBg}`}>
                     <input required placeholder="Full Name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className={inputCls} />
                     <input required type="email" placeholder="Email Address" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className={inputCls} />
                     <input required placeholder="Password" value={newUserPw} onChange={(e) => setNewUserPw(e.target.value)} className={inputCls} />
+                    <input placeholder="Phone (optional)" value={newUserPhone} onChange={(e) => setNewUserPhone(e.target.value)} className={inputCls} />
                     <select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value as any)} className={inputCls}>
                       <option value="TRADER">TRADER</option>
                       <option value="MANAGER">MANAGER</option>
                     </select>
+                    <input type="number" placeholder="Demo USD" value={newUserDemo} onChange={(e) => setNewUserDemo(e.target.value)} className={inputCls} />
+                    <input type="number" placeholder="Real USD" value={newUserReal} onChange={(e) => setNewUserReal(e.target.value)} className={inputCls} />
+                    <select value={newUserVip} onChange={(e) => setNewUserVip(e.target.value as any)} className={inputCls}>
+                      <option value="STANDARD">STANDARD</option>
+                      <option value="PRO">PRO</option>
+                      <option value="VIP">VIP</option>
+                    </select>
+                    <label className="flex items-center gap-2 text-xs font-bold px-2">
+                      <input type="checkbox" checked={newUserKyc} onChange={(e) => setNewUserKyc(e.target.checked)} />
+                      Pre-Verify KYC
+                    </label>
                     <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black">
-                      Create User
+                      Create Account
                     </button>
                   </form>
                 ) : null
               }
               onOpenKyc={openKycPreview}
+              onToggleKyc={(u) => handleReviewKyc(u.id, u.kycStatus === 'VERIFIED' ? 'UNVERIFIED' : 'VERIFIED', 'Manual toggle by Admin')}
               onToggleFreeze={async (u) => {
                 await apiFetch(`/api/desk/users/${u.id}/freeze`, {
                   method: 'POST',
@@ -1499,18 +1528,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className={`border rounded-2xl p-6 max-w-lg w-full space-y-4 ${cardBg}`}>
             <h3 className="text-base font-black">KYC Review — {kycPreviewUser.name}</h3>
-            <div className="text-xs space-y-1">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div>Email: <strong>{kycPreviewUser.email}</strong></div>
+              <div>Country: <strong>{kycPreviewUser.country}</strong></div>
               <div>Document Type: <strong>{kycPreviewUser.kycDocType || 'N/A'}</strong></div>
               <div>Document Number: <strong className="font-mono">{kycPreviewUser.kycDocNumber || 'N/A'}</strong></div>
             </div>
-            {kycPreviewUser.kycDocImage && (
+            {kycPreviewUser.kycDocImage ? (
               <img src={kycPreviewUser.kycDocImage} alt="KYC Document" className="max-h-64 rounded-xl border border-[#262c3e] mx-auto" />
+            ) : (
+              <div className={`text-xs p-4 rounded-xl bg-black/20 text-center ${subText}`}>
+                {kycPreviewUser.hasKycDoc ? 'Loading document image...' : 'No KYC document image uploaded yet.'}
+              </div>
             )}
+            <input
+              value={kycRejectReason}
+              onChange={(e) => setKycRejectReason(e.target.value)}
+              placeholder="Rejection reason (optional, e.g. Blurry ID)"
+              className={`${inputCls} w-full`}
+            />
             <div className="flex justify-end gap-2">
               <button onClick={() => setKycPreviewUser(null)} className="px-4 py-2 rounded-xl bg-slate-600/20 text-xs font-bold">
                 Close
               </button>
-              <button onClick={() => handleReviewKyc(kycPreviewUser.id, 'REJECTED')} className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-bold">
+              <button onClick={() => handleReviewKyc(kycPreviewUser.id, 'REJECTED', kycRejectReason)} className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-bold">
                 Reject
               </button>
               <button onClick={() => handleReviewKyc(kycPreviewUser.id, 'VERIFIED')} className="px-4 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black">

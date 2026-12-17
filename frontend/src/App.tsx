@@ -166,6 +166,8 @@ export function App() {
               for (const q of msg.quotes) map[q.symbol] = q;
               setQuotes(map);
             }
+          } else if (msg.type === 'user_update' && msg.user) {
+            setUser((prev) => (prev && prev.id === msg.userId ? { ...prev, ...msg.user } : prev));
           }
         } catch {}
       };

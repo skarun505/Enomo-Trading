@@ -1033,14 +1033,28 @@ export class ForexBrokerEngine extends EventEmitter {
     return this.sanitizeUser(user);
   }
 
-  public reviewKyc(actor: UserAccount, targetUserId: string, decision: 'VERIFIED' | 'REJECTED') {
+  public reviewKyc(
+    actor: UserAccount,
+    targetUserId: string,
+    decision: 'VERIFIED' | 'REJECTED' | 'UNVERIFIED',
+    reason?: string
+  ) {
     const target = this.users.get(targetUserId);
     if (!target) throw new Error('Target user not found');
     target.kycStatus = decision;
     this.saveUsers();
-    this.addAuditLog(actor, `KYC_${decision}`, `Set KYC to ${decision} for ${target.email}`, target.id);
-    emailService.sendKycStatusEmail(target.email, target.name, decision).catch(() => {});
-    return this.sanitizeUser(target);
+    this.addAuditLog(
+      actor,
+      `KYC_${decision}`,
+      `Set KYC to ${decision} for ${target.email}${reason ? ` (${reason})` : ''}`,
+      target.id
+    );
+    if (decision === 'VERIFIED' || decision === 'REJECTED') {
+      emailService.sendKycStatusEmail(target.email, target.name, decision).catch(() => {});
+    }
+    const sanitized = this.sanitizeUser(target);
+    this.emit('user_update', { userId: target.id, user: sanitized });
+    return sanitized;
   }
 
   public requestDeposit(
@@ -1438,27 +1452,45 @@ export class ForexBrokerEngine extends EventEmitter {
 
   public createDeskUser(
     actor: UserAccount,
-    input: { email: string; password: string; name: string; role?: UserRole }
+    input: {
+      email: string;
+      password: string;
+      name: string;
+      role?: UserRole;
+      phone?: string;
+      country?: string;
+      demoBalance?: number;
+      realBalance?: number;
+      vipLevel?: VipLevel;
+      kycVerified?: boolean;
+    }
   ) {
     const email = input.email.trim().toLowerCase();
     for (const u of this.users.values()) {
       if (u.email.toLowerCase() === email) throw new Error('Email already exists.');
     }
     const role: UserRole = input.role && ['TRADER', 'MANAGER'].includes(input.role) ? input.role : 'TRADER';
+    const realBal = Math.max(0, Number(input.realBalance) || 0);
+    const demoBal = input.demoBalance !== undefined ? Math.max(0, Number(input.demoBalance) || 0) : 10000;
+    const vip: VipLevel =
+      input.vipLevel && ['STANDARD', 'PRO', 'VIP'].includes(input.vipLevel)
+        ? input.vipLevel
+        : ForexBrokerEngine.calculateVipLevel(realBal);
+
     const user: UserAccount = {
       id: `usr_${uuidv4().slice(0, 8)}`,
       email,
       name: securityFirewall.sanitizeString(input.name) || email.split('@')[0],
       passwordHash: hashPassword(input.password),
       role,
-      country: 'International',
-      phone: '',
+      country: securityFirewall.sanitizeString(input.country || '') || 'International',
+      phone: securityFirewall.sanitizeString(input.phone || ''),
       activeMode: 'DEMO',
-      demoBalance: 10000,
-      realBalance: 0,
+      demoBalance: demoBal,
+      realBalance: realBal,
       leverage: 5000,
-      vipLevel: 'STANDARD',
-      kycStatus: 'UNVERIFIED',
+      vipLevel: vip,
+      kycStatus: input.kycVerified ? 'VERIFIED' : 'UNVERIFIED',
       isFrozen: false,
       createdAt: Date.now(),
     };
@@ -1519,7 +1551,9 @@ export class ForexBrokerEngine extends EventEmitter {
       `Set balances for ${user.email}: Demo=$${user.demoBalance}, Real=$${user.realBalance}`,
       user.id
     );
-    return this.sanitizeUser(user);
+    const sanitized = this.sanitizeUser(user);
+    this.emit('user_update', { userId: user.id, user: sanitized });
+    return sanitized;
   }
 
   public updateUserByDesk(

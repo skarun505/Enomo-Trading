@@ -26,7 +26,7 @@ export function createDeskRoutes(
   router.post('/users/:id/kyc', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;
-      res.json({ user: broker.reviewKyc(actor, String(req.params.id), req.body.decision) });
+      res.json({ user: broker.reviewKyc(actor, String(req.params.id), req.body.decision, req.body.reason) });
     } catch (e: any) {
       res.status(400).json({ error: e.message });
     }
