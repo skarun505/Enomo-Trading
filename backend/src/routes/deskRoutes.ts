@@ -89,6 +89,15 @@ export function createDeskRoutes(
     }
   });
 
+  router.post('/users/verify-create', requireAuth, requireDeskRole, (req, res) => {
+    try {
+      const actor: UserAccount = (req as any).user;
+      res.json({ user: broker.verifyAndCreateDeskUser(actor, req.body) });
+    } catch (e: any) {
+      res.status(400).json({ error: e.message });
+    }
+  });
+
   router.post('/users/:id/reset-password', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;

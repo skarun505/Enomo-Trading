@@ -32,6 +32,7 @@ import {
 import { apiFetch } from '../utils/api';
 import { EnomoLogo } from './EnomoLogo';
 import { TradersKycSection } from './TradersKycSection';
+import { CreateUserOtpModal } from './CreateUserOtpModal';
 
 interface ManagerDashboardProps {
   currentUser: UserAccount;
@@ -92,15 +93,6 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
   const [selectedUserForEdit, setSelectedUserForEdit] = useState<UserAccount | null>(null);
   const [editUserForm, setEditUserForm] = useState({ name: '', phone: '', country: '', vipLevel: 'STANDARD', leverage: '5000' });
 
-  // Create trader form
-  const [newUserEmail, setNewUserEmail] = useState('');
-  const [newUserName, setNewUserName] = useState('');
-  const [newUserPw, setNewUserPw] = useState('');
-  const [newUserPhone, setNewUserPhone] = useState('');
-  const [newUserDemo, setNewUserDemo] = useState('10000');
-  const [newUserReal, setNewUserReal] = useState('0');
-  const [newUserVip, setNewUserVip] = useState<'STANDARD' | 'PRO' | 'VIP'>('STANDARD');
-  const [newUserKyc, setNewUserKyc] = useState(false);
   const [kycRejectReason, setKycRejectReason] = useState('');
 
   // Create coupon form
@@ -247,38 +239,6 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
         body: JSON.stringify(paymentSettings),
       });
       notify('Receiving Bank, UPI & Crypto settings updated.');
-      fetchManagerData();
-    } catch (err: any) {
-      notify(err.message, 'err');
-    }
-  };
-
-  const handleCreateTrader = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await apiFetch('/api/desk/users', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: newUserEmail,
-          name: newUserName,
-          password: newUserPw,
-          phone: newUserPhone,
-          demoBalance: Number(newUserDemo) || 10000,
-          realBalance: Number(newUserReal) || 0,
-          vipLevel: newUserVip,
-          kycVerified: newUserKyc,
-          role: 'TRADER',
-        }),
-      });
-      notify(`Created trader account for ${newUserEmail} & emailed credentials.`);
-      setNewUserEmail('');
-      setNewUserName('');
-      setNewUserPw('');
-      setNewUserPhone('');
-      setNewUserDemo('10000');
-      setNewUserReal('0');
-      setNewUserKyc(false);
-      setShowCreateUser(false);
       fetchManagerData();
     } catch (err: any) {
       notify(err.message, 'err');
@@ -770,31 +730,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
               inputCls={inputCls}
               formatMoney={formatMoney}
               showCreateUser={showCreateUser}
-              onToggleCreateUser={() => setShowCreateUser(!showCreateUser)}
-              createUserForm={
-                showCreateUser ? (
-                  <form onSubmit={handleCreateTrader} className={`border rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 lg:grid-cols-5 gap-3 ${cardBg}`}>
-                    <input required placeholder="Full Name" value={newUserName} onChange={(e) => setNewUserName(e.target.value)} className={inputCls} />
-                    <input required type="email" placeholder="Email Address" value={newUserEmail} onChange={(e) => setNewUserEmail(e.target.value)} className={inputCls} />
-                    <input required placeholder="Password" value={newUserPw} onChange={(e) => setNewUserPw(e.target.value)} className={inputCls} />
-                    <input placeholder="Phone (optional)" value={newUserPhone} onChange={(e) => setNewUserPhone(e.target.value)} className={inputCls} />
-                    <input type="number" placeholder="Demo USD" value={newUserDemo} onChange={(e) => setNewUserDemo(e.target.value)} className={inputCls} />
-                    <input type="number" placeholder="Real USD" value={newUserReal} onChange={(e) => setNewUserReal(e.target.value)} className={inputCls} />
-                    <select value={newUserVip} onChange={(e) => setNewUserVip(e.target.value as any)} className={inputCls}>
-                      <option value="STANDARD">STANDARD</option>
-                      <option value="PRO">PRO</option>
-                      <option value="VIP">VIP</option>
-                    </select>
-                    <label className="flex items-center gap-2 text-xs font-bold px-2">
-                      <input type="checkbox" checked={newUserKyc} onChange={(e) => setNewUserKyc(e.target.checked)} />
-                      Pre-Verify KYC
-                    </label>
-                    <button type="submit" className="px-4 py-2 rounded-xl bg-sky-500 text-black text-xs font-black">
-                      Create Trader
-                    </button>
-                  </form>
-                ) : null
-              }
+              onToggleCreateUser={() => setShowCreateUser(true)}
               onOpenKyc={openKycPreview}
               onToggleKyc={(u) => handleReviewKyc(u.id, u.kycStatus === 'VERIFIED' ? 'UNVERIFIED' : 'VERIFIED', 'Manual toggle by Manager')}
               onToggleFreeze={async (u) => {
@@ -1394,6 +1330,21 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
             </div>
           </form>
         </div>
+      )}
+      {showCreateUser && (
+        <CreateUserOtpModal
+          role="MANAGER"
+          isLight={isLight}
+          cardBg={cardBg}
+          subText={subText}
+          inputCls={inputCls}
+          onClose={() => setShowCreateUser(false)}
+          onSuccess={(m) => {
+            setShowCreateUser(false);
+            notify(m);
+            fetchManagerData();
+          }}
+        />
       )}
     </div>
   );

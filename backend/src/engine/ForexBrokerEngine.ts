@@ -1505,6 +1505,51 @@ export class ForexBrokerEngine extends EventEmitter {
     return this.sanitizeUser(user);
   }
 
+  public verifyAndCreateDeskUser(
+    actor: UserAccount,
+    input: {
+      email: string;
+      otp: string;
+      role?: UserRole;
+      phone?: string;
+      country?: string;
+      demoBalance?: number;
+      realBalance?: number;
+      vipLevel?: VipLevel;
+      kycVerified?: boolean;
+    }
+  ) {
+    const email = (input.email || '').trim().toLowerCase();
+    const pending = this.pendingRegistrations.get(email);
+    if (!pending) throw new Error('No pending OTP found for this email. Please send OTP first.');
+    if (Date.now() > pending.expiresAt) {
+      this.pendingRegistrations.delete(email);
+      throw new Error('OTP expired. Please request a new OTP.');
+    }
+    if (pending.otp !== (input.otp || '').trim()) {
+      throw new Error('Invalid 6-digit OTP code.');
+    }
+    this.pendingRegistrations.delete(email);
+
+    const safeRole: UserRole =
+      actor.role === 'ADMIN' && input.role && ['TRADER', 'MANAGER'].includes(input.role)
+        ? input.role
+        : 'TRADER';
+
+    return this.createDeskUser(actor, {
+      email: pending.email,
+      password: pending.password,
+      name: pending.name,
+      role: safeRole,
+      phone: input.phone ?? pending.phone,
+      country: input.country ?? pending.country,
+      demoBalance: input.demoBalance,
+      realBalance: input.realBalance,
+      vipLevel: input.vipLevel,
+      kycVerified: input.kycVerified,
+    });
+  }
+
   public resetUserPasswordByDesk(actor: UserAccount, targetUserId: string, newPassword: string) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
