@@ -17,9 +17,12 @@ export async function syncRecordToSupabase(table: string, id: string, row: Recor
   const sb = getSupabaseClient();
   if (!sb) return;
   try {
-    await sb.from(table).upsert({ id, ...row }, { onConflict: 'id' });
-  } catch {
-    // Graceful no-op if schema not yet applied or offline
+    const { error } = await sb.from(table).upsert({ id, ...row }, { onConflict: 'id' });
+    if (error) {
+      console.error(`[Supabase] upsert failed on ${table} (${id}):`, error.code || '', error.message);
+    }
+  } catch (err: any) {
+    console.error(`[Supabase] upsert exception on ${table} (${id}):`, err?.message || err);
   }
 }
 
@@ -27,9 +30,12 @@ export async function deleteRecordFromSupabase(table: string, id: string) {
   const sb = getSupabaseClient();
   if (!sb) return;
   try {
-    await sb.from(table).delete().eq('id', id);
-  } catch {
-    // Graceful no-op
+    const { error } = await sb.from(table).delete().eq('id', id);
+    if (error) {
+      console.error(`[Supabase] delete failed on ${table} (${id}):`, error.code || '', error.message);
+    }
+  } catch (err: any) {
+    console.error(`[Supabase] delete exception on ${table} (${id}):`, err?.message || err);
   }
 }
 
@@ -38,35 +44,58 @@ export async function fetchTableFromSupabase<T = any>(table: string): Promise<T[
   if (!sb) return [];
   try {
     const { data, error } = await sb.from(table).select('payload');
-    if (error || !data) return [];
+    if (error) {
+      console.error(`[Supabase] select failed on ${table}:`, error.code || '', error.message);
+      return [];
+    }
+    if (!data) return [];
     return data.map((row: any) => row.payload).filter(Boolean) as T[];
-  } catch {
+  } catch (err: any) {
+    console.error(`[Supabase] select exception on ${table}:`, err?.message || err);
     return [];
   }
 }
 
-export async function checkSupabaseHealth(): Promise<{ connected: boolean; url?: string }> {
+export async function checkSupabaseHealth(): Promise<{
+  connected: boolean;
+  url?: string;
+  error?: string;
+  code?: string;
+}> {
   const sb = getSupabaseClient();
-  if (!sb) return { connected: false };
+  if (!sb) return { connected: false, error: 'Missing SUPABASE_URL or API key' };
   try {
     const { error } = await sb.from('fx_users').select('id').limit(1);
-    if (!error || error.code === '42P01' || error.message?.includes('does not exist')) {
-      return { connected: true, url: process.env.SUPABASE_URL };
+    if (error) {
+      return {
+        connected: false,
+        url: process.env.SUPABASE_URL,
+        error: error.message,
+        code: error.code,
+      };
     }
     return { connected: true, url: process.env.SUPABASE_URL };
-  } catch {
-    return { connected: false };
+  } catch (err: any) {
+    return {
+      connected: false,
+      url: process.env.SUPABASE_URL,
+      error: err?.message || String(err),
+    };
   }
 }
 
-export async function pingSupabaseKeepAlive(): Promise<{ ok: boolean; timestamp: number }> {
+export async function pingSupabaseKeepAlive(): Promise<{ ok: boolean; timestamp: number; error?: string }> {
   const sb = getSupabaseClient();
   const timestamp = Date.now();
-  if (!sb) return { ok: false, timestamp };
+  if (!sb) return { ok: false, timestamp, error: 'Supabase not configured' };
   try {
     // Perform a lightweight read + heartbeat upsert to keep Supabase active
-    await sb.from('fx_users').select('id').limit(1);
-    await sb.from('fx_audit_logs').upsert(
+    const { error: readErr } = await sb.from('fx_users').select('id').limit(1);
+    if (readErr) {
+      console.error(`[SupabaseKeepAlive] Read failed:`, readErr.code || '', readErr.message);
+      return { ok: false, timestamp, error: readErr.message };
+    }
+    const { error: upsertErr } = await sb.from('fx_audit_logs').upsert(
       {
         id: 'sys_keepalive_heartbeat',
         actor_id: 'system',
@@ -76,10 +105,15 @@ export async function pingSupabaseKeepAlive(): Promise<{ ok: boolean; timestamp:
       },
       { onConflict: 'id' }
     );
+    if (upsertErr) {
+      console.error(`[SupabaseKeepAlive] Upsert failed:`, upsertErr.code || '', upsertErr.message);
+      return { ok: false, timestamp, error: upsertErr.message };
+    }
     console.log(`[SupabaseKeepAlive] Heartbeat sent at ${new Date(timestamp).toISOString()}`);
     return { ok: true, timestamp };
-  } catch {
-    return { ok: false, timestamp };
+  } catch (err: any) {
+    console.error(`[SupabaseKeepAlive] Exception:`, err?.message || err);
+    return { ok: false, timestamp, error: err?.message || String(err) };
   }
 }
 
