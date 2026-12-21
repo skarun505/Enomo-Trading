@@ -446,32 +446,41 @@ export function App() {
       )}
 
       {activeTab === 'TRADE' && (
-        <div className="flex-1 flex flex-col overflow-hidden pb-14 lg:pb-0">
+        <div className="flex-1 flex flex-col overflow-hidden pb-20 lg:pb-0">
           {/* Mobile Trade Sub-Tabs */}
           <div className="lg:hidden px-2 pt-2 flex items-center justify-between gap-2 bg-[#0b0f17]">
             <div className="flex gap-1 bg-[#121824] p-1 rounded-xl border border-[#1f293a] flex-1">
               {[
                 { id: 'CHART', label: 'Chart' },
                 { id: 'ORDER', label: 'Buy / Sell' },
-                { id: 'POSITIONS', label: `Positions (${positions.length})` },
+                { id: 'POSITIONS', label: `Pos (${positions.length})` },
               ].map((p) => (
                 <button
                   key={p.id}
                   onClick={() => setMobileTradePane(p.id as any)}
-                  className={`flex-1 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  className={`flex-1 min-h-[38px] rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1 ${
                     mobileTradePane === p.id
                       ? 'bg-blue-600 text-white'
                       : 'text-slate-400'
                   }`}
                 >
-                  {p.label}
+                  <span>{p.label}</span>
+                  {p.id === 'POSITIONS' && positions.length > 0 && (
+                    <span
+                      className={`text-[9px] px-1 py-0.5 rounded font-mono font-bold ${
+                        metrics.floatingPnl >= 0 ? 'bg-emerald-500/25 text-emerald-300' : 'bg-rose-500/25 text-rose-300'
+                      }`}
+                    >
+                      {metrics.floatingPnl >= 0 ? '+' : ''}${metrics.floatingPnl.toFixed(0)}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
             <select
               value={activeSymbol}
               onChange={(e) => setActiveSymbol(e.target.value)}
-              className="px-2.5 py-2 rounded-xl bg-[#121824] border border-[#1f293a] text-xs font-bold text-white"
+              className="min-h-[42px] px-2.5 rounded-xl bg-[#121824] border border-[#1f293a] text-xs font-bold text-white"
             >
               {instruments.map((i) => (
                 <option key={i.symbol} value={i.symbol}>

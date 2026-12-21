@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   KeyRound,
   LayoutGrid,
@@ -83,6 +85,13 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<TraderFilter>('ALL');
   const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>('CARDS');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const copyVal = (text: string, key: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1800);
+  };
 
   const counts = {
     ALL: users.length,
@@ -284,9 +293,17 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-bold text-sm">{u.name}</div>
-                    <div className={`text-[11px] ${subText}`}>{u.email}</div>
-                    <div className="text-[10px] font-mono text-gray-500">
-                      {u.country || 'International'} {u.phone ? `• ${u.phone}` : ''} • {u.id}
+                    <div className={`text-[11px] flex items-center gap-1 ${subText}`}>
+                      <span>{u.email}</span>
+                      <button type="button" onClick={() => copyVal(u.email, `em_${u.id}`)} title="Copy Email" className="opacity-70 hover:opacity-100">
+                        {copiedKey === `em_${u.id}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    </div>
+                    <div className="text-[10px] font-mono text-gray-500 flex items-center gap-1 flex-wrap">
+                      <span>{u.country || 'International'} {u.phone ? `• ${u.phone}` : ''} • {u.id}</span>
+                      <button type="button" onClick={() => copyVal(u.id, `id_${u.id}`)} title="Copy ID" className="opacity-70 hover:opacity-100">
+                        {copiedKey === `id_${u.id}` ? <Check className="w-2.5 h-2.5 text-emerald-400" /> : <Copy className="w-2.5 h-2.5" />}
+                      </button>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1">
@@ -367,7 +384,12 @@ export const TradersKycSection: React.FC<TradersKycSectionProps> = ({
                             1:{u.leverage}
                           </span>
                         </div>
-                        <div className={`text-[11px] ${subText}`}>{u.email}</div>
+                        <div className={`text-[11px] flex items-center gap-1 ${subText}`}>
+                          <span>{u.email}</span>
+                          <button type="button" onClick={() => copyVal(u.email, `tem_${u.id}`)} title="Copy Email" className="opacity-70 hover:opacity-100">
+                            {copiedKey === `tem_${u.id}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                          </button>
+                        </div>
                         <div className="text-[10px] font-mono text-gray-500 mt-0.5">
                           {u.country || 'International'} {u.phone ? `• ${u.phone}` : ''} • Joined {new Date(u.createdAt).toLocaleDateString()}
                         </div>

@@ -33,6 +33,8 @@ import { apiFetch } from '../utils/api';
 import { EnomoLogo } from './EnomoLogo';
 import { TradersKycSection } from './TradersKycSection';
 import { CreateUserOtpModal } from './CreateUserOtpModal';
+import { ReceivingAccountsCard } from './ReceivingAccountsCard';
+import { SetBalanceModal } from './SetBalanceModal';
 
 interface AdminDashboardProps {
   currentUser: UserAccount;
@@ -106,8 +108,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     applyToRealOnly: true,
   });
   const [setBalanceUser, setSetBalanceUser] = useState<UserAccount | null>(null);
-  const [setDemoInput, setSetDemoInput] = useState('');
-  const [setRealInput, setSetRealInput] = useState('');
   const [resetPwUser, setResetPwUser] = useState<UserAccount | null>(null);
   const [resetPwInput, setResetPwInput] = useState('');
   const [showCreateUser, setShowCreateUser] = useState(false);
@@ -288,25 +288,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleSaveSetBalances = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!setBalanceUser) return;
-    try {
-      await apiFetch(`/api/desk/users/${setBalanceUser.id}/set-balances`, {
-        method: 'POST',
-        body: JSON.stringify({
-          demoBalance: Number(setDemoInput),
-          realBalance: Number(setRealInput),
-        }),
-      });
-      notify(`Updated balances for ${setBalanceUser.name}`);
-      setSetBalanceUser(null);
-      fetchAdminData();
-    } catch (err: any) {
-      notify(err.message, 'err');
-    }
-  };
-
   const handleSaveResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetPwUser || !resetPwInput.trim()) return;
@@ -364,21 +345,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       });
       notify(`Saved per-user risk override for ${riskModalUser.name}`);
       setRiskModalUser(null);
-      fetchAdminData();
-    } catch (err: any) {
-      notify(err.message, 'err');
-    }
-  };
-
-  const handleSavePaymentSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!paymentSettings) return;
-    try {
-      await apiFetch('/api/desk/payment-settings', {
-        method: 'PUT',
-        body: JSON.stringify(paymentSettings),
-      });
-      notify('Payment Gateway & Bank/UPI/Crypto settings saved.');
       fetchAdminData();
     } catch (err: any) {
       notify(err.message, 'err');
@@ -869,11 +835,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   leverage: String(u.leverage || 5000),
                 });
               }}
-              onOpenSetBalances={(u) => {
-                setSetBalanceUser(u);
-                setSetDemoInput(String(u.demoBalance));
-                setSetRealInput(String(u.realBalance));
-              }}
+              onOpenSetBalances={(u) => setSetBalanceUser(u)}
               onAdjustReal={(u) => handleAdjustBalance(u.id, 'REAL')}
               onOpenTrades={async (u) => {
                 const res = await apiFetch(`/api/desk/users/${u.id}/trades`);
@@ -1189,123 +1151,129 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* PAYMENTS */}
           {activeTab === 'PAYMENTS' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    value={txSearch}
-                    onChange={(e) => setTxSearch(e.target.value)}
-                    placeholder="Search trader, UTR or method..."
-                    className={`${inputCls} w-full sm:w-64`}
-                  />
-                  <select value={txStatusFilter} onChange={(e) => setTxStatusFilter(e.target.value as any)} className={inputCls}>
-                    <option value="ALL">All Status</option>
-                    <option value="PENDING">Pending Only</option>
-                    <option value="APPROVED">Approved</option>
-                    <option value="REJECTED">Rejected</option>
-                  </select>
-                  <select value={txTypeFilter} onChange={(e) => setTxTypeFilter(e.target.value as any)} className={inputCls}>
-                    <option value="ALL">All Types</option>
-                    <option value="DEPOSIT">Deposits</option>
-                    <option value="WITHDRAWAL">Withdrawals</option>
-                  </select>
-                </div>
+            <div className="space-y-4">
+              {paymentSettings && (
+                <ReceivingAccountsCard
+                  role="ADMIN"
+                  settings={paymentSettings}
+                  isLight={isLight}
+                  cardBg={cardBg}
+                  subText={subText}
+                  inputCls={inputCls}
+                  onSave={async (updated) => {
+                    await apiFetch('/api/desk/payment-settings', {
+                      method: 'PUT',
+                      body: JSON.stringify(updated),
+                    });
+                    notify('Payment Gateway & Bank/UPI/Crypto settings saved.');
+                    fetchAdminData();
+                  }}
+                />
+              )}
 
-                <div className="space-y-3">
-                  {transactions
-                    .filter((t) => (txStatusFilter === 'ALL' ? true : t.status === txStatusFilter))
-                    .filter((t) => (txTypeFilter === 'ALL' ? true : t.type === txTypeFilter))
-                    .filter((t) => {
-                      const q = txSearch.trim().toLowerCase();
-                      if (!q) return true;
-                      return (
-                        t.userEmail.toLowerCase().includes(q) ||
-                        (t.utrRef || '').toLowerCase().includes(q) ||
-                        t.method.toLowerCase().includes(q)
-                      );
-                    })
-                    .map((t) => (
-                      <div key={t.id} className={`border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className={`text-xs font-black px-2 py-0.5 rounded ${t.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                              {t.type}
-                            </span>
-                            <span className="font-bold text-sm font-mono">{formatMoney(t.amountUSD).primary}</span>
-                            <span className={`text-[11px] ${subText}`}>({t.method})</span>
-                          </div>
-                          <div className={`text-xs mt-1 ${subText}`}>
-                            {t.userEmail} • Ref/UTR: <span className="font-mono">{t.utrRef || 'N/A'}</span>
-                          </div>
-                          {t.notes && (
-                            <div className="text-[11px] text-amber-400 mt-0.5">
-                              {t.notes}
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {(t.hasProof || t.paymentScreenshot) && (
-                            <button
-                              onClick={() => openTxProof(t)}
-                              className="px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-bold"
-                            >
-                              View Proof
-                            </button>
-                          )}
-                          {t.status === 'PENDING' ? (
-                            <>
-                              <button
-                                onClick={() => handleReviewTx(t.id, 'APPROVED')}
-                                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 text-black text-xs font-black"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                              </button>
-                              <button
-                                onClick={() => handleReviewTx(t.id, 'REJECTED')}
-                                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-bold"
-                              >
-                                <XCircle className="w-3.5 h-3.5" /> Reject
-                              </button>
-                            </>
-                          ) : (
-                            <span className="text-xs font-bold opacity-70">{t.status}</span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  {(['PENDING', 'ALL', 'DEPOSIT', 'WITHDRAWAL', 'APPROVED', 'REJECTED'] as const).map((pill) => {
+                    const active =
+                      (pill === 'DEPOSIT' || pill === 'WITHDRAWAL')
+                        ? txTypeFilter === pill && txStatusFilter === 'ALL'
+                        : txStatusFilter === pill && txTypeFilter === 'ALL';
+                    return (
+                      <button
+                        key={pill}
+                        onClick={() => {
+                          if (pill === 'DEPOSIT' || pill === 'WITHDRAWAL') {
+                            setTxTypeFilter(pill);
+                            setTxStatusFilter('ALL');
+                          } else {
+                            setTxStatusFilter(pill);
+                            setTxTypeFilter('ALL');
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition ${
+                          active
+                            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                            : `${cardBg} opacity-75 hover:opacity-100`
+                        }`}
+                      >
+                        {pill}
+                      </button>
+                    );
+                  })}
                 </div>
+                <input
+                  value={txSearch}
+                  onChange={(e) => setTxSearch(e.target.value)}
+                  placeholder="Search trader, UTR or method..."
+                  className={`${inputCls} w-full sm:w-64`}
+                />
               </div>
 
-              {paymentSettings && (
-                <form onSubmit={handleSavePaymentSettings} className={`border rounded-2xl p-5 space-y-3 h-fit ${cardBg}`}>
-                  <h3 className="text-sm font-black">Payment Gateway &amp; Bank/UPI Settings</h3>
-                  <div className="space-y-2 text-xs">
-                    <label className={`block text-[11px] ${subText}`}>UPI ID</label>
-                    <input value={paymentSettings.upiId} onChange={(e) => setPaymentSettings({ ...paymentSettings, upiId: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>UPI Display Name</label>
-                    <input value={paymentSettings.upiName} onChange={(e) => setPaymentSettings({ ...paymentSettings, upiName: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>Bank Name</label>
-                    <input value={paymentSettings.bankName} onChange={(e) => setPaymentSettings({ ...paymentSettings, bankName: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>Account Holder</label>
-                    <input value={paymentSettings.accountHolderName} onChange={(e) => setPaymentSettings({ ...paymentSettings, accountHolderName: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>Account Number</label>
-                    <input value={paymentSettings.accountNumber} onChange={(e) => setPaymentSettings({ ...paymentSettings, accountNumber: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>IFSC / SWIFT Code</label>
-                    <input value={paymentSettings.ifscOrSwift} onChange={(e) => setPaymentSettings({ ...paymentSettings, ifscOrSwift: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>Account Type</label>
-                    <input value={paymentSettings.accountType} onChange={(e) => setPaymentSettings({ ...paymentSettings, accountType: e.target.value })} className={`${inputCls} w-full`} />
-                    <label className={`block text-[11px] ${subText}`}>Transfer Instructions</label>
-                    <input value={paymentSettings.instructions} onChange={(e) => setPaymentSettings({ ...paymentSettings, instructions: e.target.value })} className={`${inputCls} w-full`} />
-                    <div>
-                      <label className={`block text-[11px] ${subText}`}>Min Deposit ($)</label>
-                      <input type="number" value={paymentSettings.minDepositUSD} onChange={(e) => setPaymentSettings({ ...paymentSettings, minDepositUSD: Number(e.target.value) })} className={`${inputCls} w-full`} />
+              <div className="space-y-3">
+                {transactions
+                  .filter((t) => (txStatusFilter === 'ALL' ? true : t.status === txStatusFilter))
+                  .filter((t) => (txTypeFilter === 'ALL' ? true : t.type === txTypeFilter))
+                  .filter((t) => {
+                    const q = txSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      t.userEmail.toLowerCase().includes(q) ||
+                      (t.utrRef || '').toLowerCase().includes(q) ||
+                      t.method.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((t) => (
+                    <div key={t.id} className={`border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 ${cardBg}`}>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`text-xs font-black px-2 py-0.5 rounded ${t.type === 'DEPOSIT' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+                            {t.type}
+                          </span>
+                          <span className="font-bold text-sm font-mono">{formatMoney(t.amountUSD).primary}</span>
+                          <span className={`text-[11px] ${subText}`}>({t.method})</span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${t.status === 'APPROVED' ? 'bg-emerald-500/15 text-emerald-400' : t.status === 'PENDING' ? 'bg-amber-500/15 text-amber-400' : 'bg-rose-500/15 text-rose-400'}`}>
+                            {t.status}
+                          </span>
+                        </div>
+                        <div className={`text-xs mt-1 ${subText}`}>
+                          {t.userEmail} • Ref/UTR: <span className="font-mono">{t.utrRef || 'N/A'}</span> • {new Date(t.createdAt).toLocaleString()}
+                        </div>
+                        {t.notes && <div className="text-[11px] text-amber-400 mt-0.5">{t.notes}</div>}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {t.utrRef && (
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(t.utrRef!);
+                              notify(`Copied UTR: ${t.utrRef}`);
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold"
+                          >
+                            Copy UTR
+                          </button>
+                        )}
+                        {(t.hasProof || t.paymentScreenshot) && (
+                          <button onClick={() => openTxProof(t)} className="px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-400 text-xs font-bold">
+                            View Proof
+                          </button>
+                        )}
+                        {t.status === 'PENDING' && (
+                          <>
+                            <button onClick={() => handleReviewTx(t.id, 'APPROVED')} className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500 text-black text-xs font-black">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                            </button>
+                            <button onClick={() => handleReviewTx(t.id, 'REJECTED')} className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/20 text-rose-400 text-xs font-bold">
+                              <XCircle className="w-3.5 h-3.5" /> Reject
+                            </button>
+                          </>
+                        )}
+                        <button onClick={() => handleDeleteTx(t.id)} className="px-2.5 py-1.5 rounded-xl bg-rose-500/10 text-rose-400 text-xs font-bold hover:bg-rose-500/20">
+                          Delete
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black">
-                    Save Payment Settings
-                  </button>
-                </form>
-              )}
+                  ))}
+              </div>
             </div>
           )}
 
@@ -1426,6 +1394,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={(e) => setRiskConfig({ ...riskConfig, targetWinRate: Number(e.target.value) })}
                   className="w-full accent-emerald-500"
                 />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {[10, 20, 30, 50, 70].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setRiskConfig({ ...riskConfig, targetWinRate: pct })}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold ${
+                        riskConfig.targetWinRate === pct ? 'bg-emerald-500 text-black' : 'bg-black/20 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
               </div>
               <label className="flex items-center gap-2 text-xs font-bold">
                 <input
@@ -1723,41 +1705,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Set Balances Modal */}
       {setBalanceUser && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveSetBalances} className={`border rounded-2xl p-6 max-w-sm w-full space-y-4 ${cardBg}`}>
-            <h3 className="text-base font-black">Set Balances — {setBalanceUser.name}</h3>
-            <div>
-              <label className={`block text-[11px] mb-1 ${subText}`}>Demo Balance (USD)</label>
-              <input type="number" step="0.01" value={setDemoInput} onChange={(e) => setSetDemoInput(e.target.value)} className={`${inputCls} w-full`} />
-            </div>
-            <div>
-              <label className={`block text-[11px] mb-1 ${subText}`}>Real Balance (USD)</label>
-              <input type="number" step="0.01" value={setRealInput} onChange={(e) => setSetRealInput(e.target.value)} className={`${inputCls} w-full`} />
-            </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setSetBalanceUser(null)} className="px-4 py-2 rounded-xl bg-slate-600/20 text-xs font-bold">
-                Cancel
-              </button>
-              <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black">
-                Save Balances
-              </button>
-            </div>
-          </form>
-        </div>
+        <SetBalanceModal
+          role="ADMIN"
+          user={setBalanceUser}
+          isLight={isLight}
+          cardBg={cardBg}
+          subText={subText}
+          inputCls={inputCls}
+          formatMoney={formatMoney}
+          onClose={() => setSetBalanceUser(null)}
+          onSave={async (demoBalance, realBalance) => {
+            await apiFetch(`/api/desk/users/${setBalanceUser.id}/set-balances`, {
+              method: 'POST',
+              body: JSON.stringify({ demoBalance, realBalance }),
+            });
+            notify(`Updated balances for ${setBalanceUser.name}`);
+            fetchAdminData();
+          }}
+        />
       )}
 
       {/* Reset Password Modal */}
       {resetPwUser && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveResetPassword} className={`border rounded-2xl p-6 max-w-sm w-full space-y-4 ${cardBg}`}>
-            <h3 className="text-base font-black">Reset Password — {resetPwUser.email}</h3>
-            <input
-              required
-              placeholder="New password"
-              value={resetPwInput}
-              onChange={(e) => setResetPwInput(e.target.value)}
-              className={`${inputCls} w-full`}
-            />
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <form onSubmit={handleSaveResetPassword} className={`border rounded-3xl p-6 max-w-sm w-full space-y-4 ${cardBg}`}>
+            <div>
+              <h3 className="text-base font-black">Reset Password</h3>
+              <p className={`text-[11px] font-mono ${subText}`}>{resetPwUser.email}</p>
+            </div>
+            <div className="space-y-2">
+              <input
+                required
+                minLength={6}
+                placeholder="New password (min 6 chars)"
+                value={resetPwInput}
+                onChange={(e) => setResetPwInput(e.target.value)}
+                className={`${inputCls} w-full font-mono`}
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pw = `FX@${Math.random().toString(36).slice(-6).toUpperCase()}`;
+                    setResetPwInput(pw);
+                  }}
+                  className="flex-1 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-[11px] font-bold"
+                >
+                  Generate Password
+                </button>
+                {resetPwInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(resetPwInput);
+                      notify('Copied new password.');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 text-[11px] font-bold"
+                  >
+                    Copy
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setResetPwUser(null)} className="px-4 py-2 rounded-xl bg-slate-600/20 text-xs font-bold">
                 Cancel
@@ -1796,6 +1805,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onChange={(e) => setUserRiskForm({ ...userRiskForm, targetWinRate: Number(e.target.value) })}
                 className="w-full accent-amber-500"
               />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {[15, 20, 35, 50, 75].map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setUserRiskForm({ ...userRiskForm, targetWinRate: pct })}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold ${
+                      userRiskForm.targetWinRate === pct ? 'bg-amber-500 text-black' : 'bg-black/20 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
             </div>
             <label className="flex items-center gap-2 text-xs font-bold">
               <input
