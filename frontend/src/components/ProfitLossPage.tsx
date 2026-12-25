@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, Download, FileSpreadsheet, TrendingDown, TrendingUp } from 'lucide-react';
 import { AccountMetrics, ClosedTrade, Position } from '../types';
-import { DisplayCurrency, formatDisplayAmount } from './CurrencySwitcherModal';
+import { CURRENCY_RATES, DisplayCurrency, formatDisplayAmount } from './CurrencySwitcherModal';
 
 interface ProfitLossPageProps {
   metrics: AccountMetrics;
@@ -70,22 +70,41 @@ export const ProfitLossPage: React.FC<ProfitLossPageProps> = ({
   const reportTotalLots = filteredReport.reduce((s, t) => s + t.lots, 0);
 
   const exportCsv = () => {
-    const header = 'TradeID,Symbol,Side,Lots,Entry,Exit,Pips,RealizedPnL_USD,Reason,OpenedAt,ClosedAt\n';
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const inrRate = CURRENCY_RATES.INR.rate;
+    const header =
+      'TradeID,Symbol,Side,Lots,Entry,Exit,Pips,RealizedPnL_USD,RealizedPnL_INR,Reason,OpenedAt,ClosedAt\n';
     const rows = filteredReport
-      .map(
-        (t) =>
-          `${t.id},${t.symbol},${t.side},${t.lots},${t.entryPrice},${t.exitPrice},${t.realizedPips},${t.realizedPnl},${t.closeReason},${new Date(
-            t.openedAt
-          ).toISOString()},${new Date(t.closedAt).toISOString()}`
+      .map((t) =>
+        [
+          t.id,
+          t.symbol,
+          t.side,
+          t.lots,
+          t.entryPrice,
+          t.exitPrice,
+          t.realizedPips,
+          t.realizedPnl,
+          (t.realizedPnl * inrRate).toFixed(2),
+          t.closeReason,
+          new Date(t.openedAt).toISOString(),
+          new Date(t.closedAt).toISOString(),
+        ]
+          .map(esc)
+          .join(',')
       )
       .join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv' });
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `enomo-trade-report-${Date.now()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const printStatement = () => {
+    window.print();
   };
 
   const uniqueSymbols = Array.from(new Set(closedTrades.map((t) => t.symbol)));
@@ -272,6 +291,13 @@ export const ProfitLossPage: React.FC<ProfitLossPageProps> = ({
                   className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+                <button
+                  onClick={printStatement}
+                  disabled={filteredReport.length === 0}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0b0f17] border border-[#243047] hover:border-blue-500/50 disabled:opacity-40 text-slate-200 font-semibold"
+                >
+                  Print / PDF
                 </button>
               </div>
             </div>

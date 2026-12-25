@@ -35,12 +35,17 @@ export function createDeskRoutes(
   router.post('/users/:id/adjust', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;
+      const deltaUSD = Number(req.body.deltaUSD);
+      if (!Number.isFinite(deltaUSD)) {
+        res.status(400).json({ error: 'Invalid deltaUSD amount.' });
+        return;
+      }
       res.json({
         user: broker.adjustUserBalance(
           actor,
           String(req.params.id),
           req.body.mode || 'REAL',
-          Number(req.body.deltaUSD),
+          deltaUSD,
           req.body.note || 'Manual Desk Adjustment'
         ),
       });
@@ -201,7 +206,13 @@ export function createDeskRoutes(
   router.post('/positions/:id/force-close', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;
-      const customPrice = req.body?.customExitPrice ? Number(req.body.customExitPrice) : undefined;
+      const rawPrice = req.body?.customExitPrice;
+      const customPrice =
+        rawPrice !== undefined && rawPrice !== null && rawPrice !== '' ? Number(rawPrice) : undefined;
+      if (customPrice !== undefined && (!Number.isFinite(customPrice) || customPrice <= 0)) {
+        res.status(400).json({ error: 'Invalid customExitPrice.' });
+        return;
+      }
       res.json({
         closed: broker.closePosition(String(req.params.id), 'ADMIN_CLOSE', undefined, actor, customPrice),
       });
@@ -276,12 +287,18 @@ export function createDeskRoutes(
   router.post('/users/:id/set-balances', requireAuth, requireDeskRole, (req, res) => {
     try {
       const actor: UserAccount = (req as any).user;
+      const demoBalance = Number(req.body.demoBalance);
+      const realBalance = Number(req.body.realBalance);
+      if (!Number.isFinite(demoBalance) || !Number.isFinite(realBalance)) {
+        res.status(400).json({ error: 'Invalid demoBalance or realBalance.' });
+        return;
+      }
       res.json({
         user: broker.setUserBalances(
           actor,
           String(req.params.id),
-          Number(req.body.demoBalance),
-          Number(req.body.realBalance)
+          demoBalance,
+          realBalance
         ),
       });
     } catch (e: any) {

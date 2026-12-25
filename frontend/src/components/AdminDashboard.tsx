@@ -30,11 +30,13 @@ import {
   UserAccount,
 } from '../types';
 import { apiFetch } from '../utils/api';
+import { formatDeskMoney } from '../utils/currency';
 import { EnomoLogo } from './EnomoLogo';
 import { TradersKycSection } from './TradersKycSection';
 import { CreateUserOtpModal } from './CreateUserOtpModal';
 import { ReceivingAccountsCard } from './ReceivingAccountsCard';
 import { SetBalanceModal } from './SetBalanceModal';
+import { AuditTab } from './AuditTab';
 
 interface AdminDashboardProps {
   currentUser: UserAccount;
@@ -54,8 +56,6 @@ type AdminTab =
   | 'MARKETS'
   | 'SUPPORT'
   | 'AUDIT';
-
-const INR_PER_USD = 85;
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   currentUser,
@@ -139,20 +139,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     localStorage.setItem('enomo_admin_theme', next);
   };
 
-  const formatMoney = (usd: number) => {
-    const safe = Number(usd) || 0;
-    const inr = safe * INR_PER_USD;
-    if (displayCurrency === 'INR') {
-      return {
-        primary: `₹${inr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
-        secondary: `$${safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`,
-      };
-    }
-    return {
-      primary: `$${safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      secondary: `₹${inr.toLocaleString('en-IN', { maximumFractionDigits: 0 })} INR`,
-    };
-  };
+  const formatMoney = (usd: number) => formatDeskMoney(usd, displayCurrency);
 
   const notify = (text: string, type: 'ok' | 'err' = 'ok') => {
     setMsg({ text, type });
@@ -1609,41 +1596,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* AUDIT */}
           {activeTab === 'AUDIT' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className={`border rounded-2xl p-4 ${cardBg}`}>
-                <h3 className="text-sm font-black mb-3">Operations Audit Log ({auditLogs.length})</h3>
-                <div className="space-y-2 max-h-[500px] overflow-y-auto">
-                  {auditLogs.map((l) => (
-                    <div key={l.id} className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0e121b] border-[#262c3e]'}`}>
-                      <div className="flex justify-between font-bold">
-                        <span className="text-emerald-400">{l.action}</span>
-                        <span className={subText}>{new Date(l.timestamp).toLocaleString()}</span>
-                      </div>
-                      <div className="mt-1">{l.details}</div>
-                      <div className={`text-[10px] mt-0.5 ${subText}`}>By {l.actorName} ({l.actorRole})</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className={`border rounded-2xl p-4 ${cardBg}`}>
-                <h3 className="text-sm font-black mb-3 flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-rose-400" />
-                  SecurityFirewall Logs ({securityLogs.length})
-                </h3>
-                <div className="space-y-2 max-h-[500px] overflow-y-auto">
-                  {securityLogs.map((s, idx) => (
-                    <div key={idx} className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0e121b] border-[#262c3e]'}`}>
-                      <div className="flex justify-between font-bold">
-                        <span className="text-rose-400">{s.event || s.type}</span>
-                        <span className={subText}>{s.timestamp ? new Date(s.timestamp).toLocaleString() : ''}</span>
-                      </div>
-                      <div className="mt-1 font-mono text-[11px]">{s.detail || s.ip || JSON.stringify(s)}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <AuditTab
+              auditLogs={auditLogs}
+              securityLogs={securityLogs}
+              cardBg={cardBg}
+              subText={subText}
+              isLight={isLight}
+              accentClass="text-emerald-400"
+            />
           )}
         </div>
       </div>

@@ -20,8 +20,24 @@ import { attachWebSocketHub } from './ws/wsHub.js';
 const PORT = Number(process.env.PORT || 4005);
 const app = express();
 
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(securityFirewall.securityHeaders());
-app.use(cors());
+app.use(
+  cors(
+    allowedOrigins.length > 0
+      ? {
+          origin: (origin, cb) => {
+            if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+            cb(new Error('Not allowed by CORS'));
+          },
+        }
+      : undefined
+  )
+);
 app.use(compression());
 app.use(express.json({ limit: '10mb' }));
 
@@ -36,7 +52,7 @@ app.get('/api/health', async (_req, res) => {
   res.json({ ok: true, service: 'Enomo Forex Trading API', supabase, timestamp: Date.now() });
 });
 
-app.post('/api/supabase/keepalive', async (_req, res) => {
+app.post('/api/supabase/keepalive', securityFirewall.keepAliveRateLimiter(), async (_req, res) => {
   const result = await pingSupabaseKeepAlive();
   res.json(result);
 });

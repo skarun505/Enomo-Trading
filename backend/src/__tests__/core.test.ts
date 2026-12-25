@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'crypto';
 import { securityFirewall } from '../security/SecurityFirewall.js';
 import {
   calculateAccountMetrics,
@@ -17,6 +18,12 @@ describe('SecurityFirewall', () => {
     assert.equal(securityFirewall.verifyPassword('WrongPass', hash), false);
   });
 
+  it('verifies legacy sha256 hashes safely', () => {
+    const legacy = crypto.createHash('sha256').update('LegacyPass123').digest('hex');
+    assert.equal(securityFirewall.verifyPassword('LegacyPass123', legacy), true);
+    assert.equal(securityFirewall.verifyPassword('WrongPass123', legacy), false);
+  });
+
   it('issues and verifies HMAC session tokens and rejects tampered tokens', () => {
     const token = securityFirewall.issueSessionToken('usr_1', 'TRADER');
     assert.ok(token.startsWith('enomo_'));
@@ -24,6 +31,29 @@ describe('SecurityFirewall', () => {
     assert.equal(verified?.userId, 'usr_1');
     assert.equal(verified?.role, 'TRADER');
     assert.equal(securityFirewall.verifySessionToken(`${token}x`), null);
+  });
+
+  it('rejects expired session tokens', () => {
+    const secret =
+      process.env.SESSION_SECRET ||
+      process.env.JWT_SECRET ||
+      'enomo-fx-default-dev-secret-change-in-prod';
+    const expiredPayload = Buffer.from(
+      JSON.stringify({
+        userId: 'usr_old',
+        role: 'TRADER',
+        iat: Date.now() - 30 * 24 * 60 * 60 * 1000,
+        nonce: 'abc',
+      })
+    ).toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(expiredPayload).digest('base64url');
+    assert.equal(securityFirewall.verifySessionToken(`enomo_${expiredPayload}.${sig}`), null);
+  });
+
+  it('rejects duplicate idempotency keys within TTL', () => {
+    const key = `test-idem-${Date.now()}`;
+    assert.equal(securityFirewall.claimIdempotencyKey(key, 5000), true);
+    assert.equal(securityFirewall.claimIdempotencyKey(key, 5000), false);
   });
 
   it('sanitizes HTML and script strings', () => {

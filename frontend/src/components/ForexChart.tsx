@@ -76,10 +76,46 @@ export const ForexChart: React.FC<ForexChartProps> = ({
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const candlesRef = useRef<Candle[]>([]);
 
-  const [chartType, setChartType] = useState<'CANDLE' | 'LINE'>('CANDLE');
-  const [showSma, setShowSma] = useState(true);
-  const [showEma, setShowEma] = useState(false);
-  const [showBb, setShowBb] = useState(false);
+  const [chartType, setChartType] = useState<'CANDLE' | 'LINE'>(() => {
+    try {
+      return localStorage.getItem('enomo_chart_type') === 'LINE' ? 'LINE' : 'CANDLE';
+    } catch {
+      return 'CANDLE';
+    }
+  });
+  const [showSma, setShowSma] = useState(() => {
+    try {
+      const v = localStorage.getItem('enomo_chart_sma');
+      return v === null ? true : v === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [showEma, setShowEma] = useState(() => {
+    try {
+      return localStorage.getItem('enomo_chart_ema') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showBb, setShowBb] = useState(() => {
+    try {
+      return localStorage.getItem('enomo_chart_bb') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('enomo_chart_type', chartType);
+      localStorage.setItem('enomo_chart_sma', showSma ? '1' : '0');
+      localStorage.setItem('enomo_chart_ema', showEma ? '1' : '0');
+      localStorage.setItem('enomo_chart_bb', showBb ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [chartType, showSma, showEma, showBb]);
   const [signal, setSignal] = useState<{ label: string; color: string; rsi: number | null }>({
     label: 'NEUTRAL',
     color: 'text-slate-300 bg-slate-700/40',

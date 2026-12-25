@@ -32,11 +32,13 @@ import {
   UserAccount,
 } from '../types';
 import { apiFetch } from '../utils/api';
+import { formatDeskMoney } from '../utils/currency';
 import { EnomoLogo } from './EnomoLogo';
 import { TradersKycSection } from './TradersKycSection';
 import { CreateUserOtpModal } from './CreateUserOtpModal';
 import { ReceivingAccountsCard } from './ReceivingAccountsCard';
 import { SetBalanceModal } from './SetBalanceModal';
+import { AuditTab } from './AuditTab';
 
 interface ManagerDashboardProps {
   currentUser: UserAccount;
@@ -44,8 +46,6 @@ interface ManagerDashboardProps {
 }
 
 type ManagerTab = 'CASHIER' | 'TRADERS' | 'TRADES' | 'RISK' | 'COUPONS' | 'SUPPORT' | 'AUDIT';
-
-const INR_PER_USD = 85;
 
 export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser, onLogout }) => {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -109,20 +109,7 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
     localStorage.setItem('enomo_manager_theme', next);
   };
 
-  const formatMoney = (usd: number) => {
-    const safe = Number(usd) || 0;
-    const inr = safe * INR_PER_USD;
-    if (displayCurrency === 'INR') {
-      return {
-        primary: `₹${inr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`,
-        secondary: `$${safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`,
-      };
-    }
-    return {
-      primary: `$${safe.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      secondary: `₹${inr.toLocaleString('en-IN', { maximumFractionDigits: 0 })} INR`,
-    };
-  };
+  const formatMoney = (usd: number) => formatDeskMoney(usd, displayCurrency);
 
   const notify = (text: string, type: 'ok' | 'err' = 'ok') => {
     setMsg({ text, type });
@@ -1067,21 +1054,13 @@ export const ManagerDashboard: React.FC<ManagerDashboardProps> = ({ currentUser,
 
           {/* AUDIT */}
           {activeTab === 'AUDIT' && (
-            <div className={`border rounded-2xl p-4 ${cardBg}`}>
-              <h3 className="text-sm font-black mb-3">Operations Audit Log ({auditLogs.length})</h3>
-              <div className="space-y-2 max-h-[520px] overflow-y-auto">
-                {auditLogs.map((l) => (
-                  <div key={l.id} className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0f121d] border-[#252c40]'}`}>
-                    <div className="flex justify-between font-bold">
-                      <span className="text-sky-400">{l.action}</span>
-                      <span className={subText}>{new Date(l.timestamp).toLocaleString()}</span>
-                    </div>
-                    <div className="mt-1">{l.details}</div>
-                    <div className={`text-[10px] mt-0.5 ${subText}`}>By {l.actorName} ({l.actorRole})</div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <AuditTab
+              auditLogs={auditLogs}
+              cardBg={cardBg}
+              subText={subText}
+              isLight={isLight}
+              accentClass="text-sky-400"
+            />
           )}
         </main>
       </div>

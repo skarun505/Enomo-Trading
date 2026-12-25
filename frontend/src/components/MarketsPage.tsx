@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Calculator, Coins, Search } from 'lucide-react';
 import { ForexInstrument, TickQuote } from '../types';
 import { CURRENCY_RATES, DisplayCurrency } from './CurrencySwitcherModal';
+import { EconomicCalendarCard } from './EconomicCalendarCard';
 
 interface MarketsPageProps {
   instruments: ForexInstrument[];
@@ -14,7 +15,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
   quotes,
   onTradeSymbol,
 }) => {
-  const [subTab, setSubTab] = useState<'PAIRS' | 'CURRENCIES'>('PAIRS');
+  const [subTab, setSubTab] = useState<'PAIRS' | 'CURRENCIES' | 'CALENDAR'>('PAIRS');
   const [category, setCategory] = useState<'ALL' | 'MAJOR' | 'MINOR' | 'METALS'>('ALL');
   const [search, setSearch] = useState('');
 
@@ -62,6 +63,16 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               }`}
             >
               Currencies &amp; Converter
+            </button>
+            <button
+              onClick={() => setSubTab('CALENDAR')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                subTab === 'CALENDAR'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Economic Calendar
             </button>
           </div>
         </div>
@@ -150,6 +161,8 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               </table>
             </div>
           </>
+        ) : subTab === 'CALENDAR' ? (
+          <EconomicCalendarCard onTradeSymbol={onTradeSymbol} />
         ) : (
           <div className="grid md:grid-cols-2 gap-5">
             <div className="bg-[#121824] border border-[#1f293a] rounded-2xl p-5 space-y-4">

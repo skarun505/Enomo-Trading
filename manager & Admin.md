@@ -1,75 +1,77 @@
-Ran list all activeTab sections in Admin and Manager dashboards
+# Enomo Forex Trading — Admin & Manager Dashboard Reference
 
-Here is the complete breakdown of **all tabs, features, and functions** for both **Admin** ([AdminDashboard.tsx](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Binary%20Trade App - RE/frontend/src/components/AdminDashboard.tsx)) and **Manager** ([ManagerDashboard.tsx](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Binary%20Trade App - RE/frontend/src/components/ManagerDashboard.tsx)), backed by [backend/src/index.ts](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Binary%20Trade App - RE/backend/src/index.ts):
+Complete breakdown of **all tabs, features, and endpoints** for both **Admin** ([AdminDashboard.tsx](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Enomo%20Forex%20Trading/frontend/src/components/AdminDashboard.tsx)) and **Manager** ([ManagerDashboard.tsx](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Enomo%20Forex%20Trading/frontend/src/components/ManagerDashboard.tsx)), backed by [deskRoutes.ts](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Enomo%20Forex%20Trading/backend/src/routes/deskRoutes.ts) and [ForexBrokerEngine.ts](file:///c:/Users/SAVY%20PC/Videos/Personal%20Project/Enomo%20Forex%20Trading/backend/src/engine/ForexBrokerEngine.ts).
+
+> **Role Enforcement:** All `/api/desk/*` routes require `requireAuth` + `requireDeskRole` (`MANAGER` or `ADMIN`). Destructive endpoints (`DELETE /users/:id`, `DELETE /users/:id/trades`, `DELETE /users/:id/deposits`, `DELETE /transactions/:id`, `GET /security-logs`) require `requireAdminRole`. Managers cannot create `MANAGER`/`ADMIN` accounts or modify `ADMIN` (or other `MANAGER`) accounts.
 
 ---
 
-## Part 1: Admin Dashboard (8 Tabs — Full Super-Admin Control)
-*Shared Header & KPIs: Total Traders, Platform Volume, Total Deposits, Total Withdrawals, House Net P&L, Pending Cashier, INR/USD display toggle, 20s visibility-aware polling.*
+## Part 1: Admin Dashboard (10 Tabs — Full Super-Admin Control)
+*Shared controls: Dark/Light theme toggle, INR/USD display currency switcher (`INR_PER_USD = 85`), live refresh.*
 
 ### 1. `OVERVIEW`
-- **Month-on-Month & Custom Date Period Selector:** Month picker (`YYYY-MM`), `From`/`To` custom dates, and quick presets (`This Month`, `Last Month`, `All Time`).
-- **Period Summary Cards:** New Accounts, Period Deposits, Period Withdrawals, Net Cashflow, Period Trade Volume, and Period House P&L.
-- **Month-on-Month Historical Table:** Aggregates every month's accounts, deposits, withdrawals, net cashflow, volume, and house P&L; clicking any row drills into that month's Cashflow ledger.
-- **Quick Control Operations & Pending Cashier Preview:** Shortcuts to Users, Payments, Coupons, Markets, and one-click Approve/Reject on top 3 pending transactions.
+- Platform overview KPIs (`GET /api/desk/overview`), quick links to operational tabs, and pending cashier summary.
 
 ### 2. `USERS` (Traders & Account Management)
-- **Account Directory:** Card & Table views with `Created` timestamp (`u.createdAt`), Month/Date filter toggle, search by name/email/ID, and **password reveal/copy** (Super Admin only).
-- **Create & Edit:** Create new trader accounts (`POST /api/admin/users/create` + welcome credentials email), edit profile/VIP/status (`POST /api/admin/users/:userId/update`), direct Demo/Real balance edit (`POST /api/admin/users/:userId/set-balances`), reset password, or delete trader (`DELETE /api/admin/users/:userId`).
-- **Aadhaar KYC & Bank Lock:** Lazy-loads Aadhaar front/back images (`GET /api/admin/users/:userId/kyc-documents`), Approve/Reject KYC (`POST /api/admin/users/:id/kyc/review` with live WebSocket `BALANCE_UPDATE`), and manage locked bank details (`POST /api/admin/users/:userId/bank-details`).
-- **Per-Trader Drilldowns:** View trader's Trades (`GET /api/admin/users/:userId/trades`), Cashflow History (`GET /api/admin/users/:userId/transactions`), and Individual Risk Settings.
+- Directory (`GET /api/desk/users`), create accounts (`POST /api/desk/users` and OTP-verified `POST /api/desk/users/verify-create`), edit profile/VIP/leverage (`PATCH /api/desk/users/:id`).
+- Balance adjustments (`POST /api/desk/users/:id/adjust`), direct Demo/Real balance set (`POST /api/desk/users/:id/set-balances`), Demo reset (`POST /api/desk/users/:id/reset-demo`), Freeze/Unfreeze (`POST /api/desk/users/:id/freeze`), Crypto access toggle (`POST /api/desk/users/:id/crypto`), password reset (`POST /api/desk/users/:id/reset-password`).
+- KYC document viewer (`GET /api/desk/users/:id/kyc-doc`) and review (`POST /api/desk/users/:id/kyc`).
+- Per-user drilldowns (`GET /api/desk/users/:id/trades`, `GET /api/desk/users/:id/transactions`) and individual risk overrides (`PUT /api/desk/users/:id/risk`).
+- **Admin-only destructive actions:** Delete user (`DELETE /api/desk/users/:id`), clear user trades (`DELETE /api/desk/users/:id/trades`), clear user deposits (`DELETE /api/desk/users/:id/deposits`).
 
-### 3. `CASHFLOW` (Custom Date & User-Wise Ledger)
-- **Filters & Month Picker:** Month picker (`YYYY-MM`), `From`/`To` dates, presets (`Today`, `Yesterday`, `Last 7 Days`, `This Month`, `Last Month`, `All Time`), Trader dropdown, Type (`DEPOSIT`/`WITHDRAWAL`), Status (`APPROVED`/`PENDING`/`REJECTED`).
-- **KPIs & User-Wise Table:** Inflow Deposits, Outflow Payouts, Net Retained House Capital, Pending Exposure, plus per-trader deposit/withdrawal totals.
-- **Filtered Transaction Ledger & Export:** Full timestamped ledger with Approve/Reject/Delete (`DELETE /api/admin/transactions/:id`) and **Export CSV**.
+### 3. `CASHFLOW`
+- Date/period & user-wise cashflow breakdown derived from `GET /api/desk/transactions`, with filters and export controls.
 
 ### 4. `PAYMENTS` (Cashier & Receiving Accounts)
-- **Company Receiving Bank & UPI Settings:** View and edit live Cashier UPI ID, UPI Name, Bank Name, Account Number, IFSC, and instructions (`POST /api/admin/payment/settings`).
-- **Transaction Review & Lazy Proof Slip:** Filter by status (`ALL`, `SUCCESS`, `FAILED`, `PENDING`), type, user, search (name/UTR/method), or Month/Date range.
-- **Approve / Reject / Delete:** Approve credits principal + promo bonus (+1x deposit turnover & +3x bonus wagering); Reject refunds withdrawals automatically and sends Brevo email. Clicking **Proof Slip** lazy-fetches `GET /api/admin/transactions/:id/proof`.
+- Manage company receiving bank/UPI settings (`PUT /api/desk/payment-settings`).
+- Review deposits/withdrawals (`GET /api/desk/transactions`), lazy-load payment proof (`GET /api/desk/transactions/:id/proof`), approve/reject (`POST /api/desk/transactions/:id/review`), and Admin-only delete (`DELETE /api/desk/transactions/:id`).
 
-### 5. `TRADES` (Live Trading Desk Stream)
-- **Real-Time Contract Monitor:** Shows `Timestamp` (`openTime` + duration), Trader, Asset, Direction (`UP`/`DOWN`), Amount, Entry Price, Status (`OPEN`/`WON`/`LOST`), and Profit/Payout.
-- **Filters & Controls:** Search by trader/asset/direction/status and Month/Date filter toggle, plus drilldown/delete actions.
+### 5. `TRADES` (Open Positions & Closed History)
+- Monitor open positions and recent closed trades (`GET /api/desk/positions`).
+- Force-close positions with optional validated custom exit price (`POST /api/desk/positions/:id/force-close`).
 
-### 6. `COUPONS` (Promo Codes & Bonus Rules)
-- **Create & Manage Coupons:** Set code, bonus percentage, max bonus (INR/USD), min deposit, max usage, and active toggle (`GET/POST /api/admin/coupons`, `toggle`, `delete`).
-- **Usage Tracking:** Tracks `usageCount` / `maxUsage` across approved deposits.
+### 6. `RISK` (Routing, Margin & Spread Engine)
+- Read/update global risk config (`GET /api/desk/risk`, `PUT /api/desk/risk`): routing mode, margin call level %, stop-out level %, and spread markup pips.
+- Per-trader risk overrides (`PUT /api/desk/users/:id/risk`).
 
-### 7. `RISK` (Quotex Risk & Settlement Engine)
-- **Global Risk Settings:** Enable/disable engine, Target Win Rate slider (e.g., `20%`), Mode (`QUOTEX_OTC`, `STRICT`, `BALANCED`, `ORGANIC`), Micro-Pip Sniping toggle, and Apply-to-Real-Only toggle.
-- **Per-Trader Risk Overrides:** Set custom win-rate and mode per individual trader (`POST /api/admin/users/:userId/risk`).
+### 7. `COUPONS` (Promo Codes)
+- List, create, toggle active state, and delete deposit promo codes (`GET/POST /api/desk/coupons`, `POST /api/desk/coupons/:id/toggle`, `DELETE /api/desk/coupons/:id`).
 
-### 8. `MARKETS` (Asset Payouts & Live Price Control)
-- **Payout Control:** Toggle Fixed 99% Return Mode or customize individual asset payout percentages (`50%–99%`).
-- **Live Asset Feed Monitor:** View all 23 Crypto, Forex, Commodity, and Index assets and their live prices.
+### 8. `MARKETS` (Instrument Management)
+- Add new instruments (`POST /api/desk/instruments`) and update existing instrument parameters (`PATCH /api/desk/instruments/:symbol`).
+
+### 9. `SUPPORT` (Helpdesk Tickets)
+- View all tickets (`GET /api/desk/support/tickets`), reply (`POST /api/desk/support/tickets/:id/reply`), and update status (`PATCH /api/desk/support/tickets/:id/status`).
+
+### 10. `AUDIT` (Operations & Security Trail)
+- Chronological desk audit logs (`GET /api/desk/audit-logs`).
+- Super-Admin security event logs (`GET /api/desk/security-logs`).
 
 ---
 
-## Part 2: Manager Dashboard (6 Tabs — Operations & Compliance)
-*Shared Header & KPIs: Pending Cashier, Approved Deposits, Approved Payouts, Total Traders, Active Open Trades, KYC Verified, 20s visibility-aware polling.*
+## Part 2: Manager Dashboard (7 Tabs — Operations & Compliance)
+*Shared controls: Dark/Light theme toggle, INR/USD display currency switcher, live refresh.*
 
-### 1. `CASHIER` (Deposits, Withdrawals & Bank Settings)
-- **Queue & Filters:** Filter by `PENDING`, `APPROVED`, `REJECTED`, `DEPOSIT`, `WITHDRAWAL`, `ALL`, and search by trader/UTR/method.
-- **Approve / Reject:** Approve (`POST /api/manager/transactions/:id/approve`) or Reject with reason (`POST /api/manager/transactions/:id/reject` + auto-refund on withdrawals).
-- **Lazy Proof Slip & Bank Settings:** Click **Proof Slip** to lazy-load `GET /api/admin/transactions/:id/proof`; edit company receiving Bank/UPI details (`POST /api/manager/payment/settings`).
-- **Restriction:** Managers **cannot delete** deposit/withdrawal records (`403 Access Denied`).
+### 1. `CASHIER`
+- Pending/processed deposit and withdrawal queue (`GET /api/desk/transactions`), lazy proof slip viewer (`GET /api/desk/transactions/:id/proof`), approve/reject (`POST /api/desk/transactions/:id/review`), and receiving account settings (`PUT /api/desk/payment-settings`).
+- **Restriction:** Cannot delete transaction records (`403 Super Admin role required`).
 
-### 2. `TRADERS` (Client Accounts & Aadhaar KYC)
-- **Privacy-Scoped Directory:** Card & Table views via `GET /api/manager/users` (**passwords stripped** — visible only to Super Admin).
-- **Account Actions:** Create client (`POST /api/manager/users/create` + welcome email), direct Demo/Real balance edit (`set-balances`), Demo reset (`reset-demo`), Freeze/Activate (`status`), password reset, and delete user.
-- **KYC Review & Toggle:** Lazy-loads Aadhaar front/back images (`GET /api/admin/users/:userId/kyc-documents`), Approve/Reject via `POST /api/manager/users/:id/kyc/review`, or quick-toggle via `POST /api/manager/users/:id/kyc` (pushes live WebSocket `BALANCE_UPDATE`).
-- **Drilldowns:** View per-trader Trades, Cashflow History, Individual Risk, and Bank Details Lock.
+### 2. `TRADERS`
+- Manage trader accounts (`GET /api/desk/users`), create trader accounts (cannot assign `MANAGER`/`ADMIN` role), edit metadata, adjust/set balances, reset Demo, freeze/unfreeze, toggle Crypto access, reset trader passwords, review KYC, and inspect trades/transactions.
+- **Restriction:** Cannot delete users or clear user trades/deposits; cannot modify `ADMIN` or other `MANAGER` accounts.
 
-### 3. `TRADES` (Live Trading Stream)
-- **Live Desk View:** Monitors all active and settled platform trades (`GET /api/manager/trades`) with search, trader drilldown, and trade deletion (`DELETE /api/manager/trades/:tradeId`).
+### 3. `TRADES`
+- Monitor open positions and closed trades (`GET /api/desk/positions`) and force-close positions (`POST /api/desk/positions/:id/force-close`).
 
-### 4. `AUDIT` (Immutable Operations Log)
-- **Audit Trail (`GET /api/manager/audit-logs`):** Chronological log of approvals, rejections, KYC decisions, balance edits, user creations, and risk changes with actor name, role, target, and timestamp.
+### 4. `RISK`
+- Manage global risk settings (`GET/PUT /api/desk/risk`) and per-trader overrides (`PUT /api/desk/users/:id/risk`).
 
-### 5. `RISK` (Risk Engine Controls)
-- **Global & Per-Trader Risk:** Configure global target win-rate, mode (`QUOTEX_OTC`, `STRICT`, `BALANCED`, `ORGANIC`), micro-pip sniping (`GET/POST /api/manager/risk/settings`), and per-trader overrides (`POST /api/manager/users/:userId/risk`).
+### 5. `COUPONS`
+- Create, toggle, and delete promo codes (`GET/POST /api/desk/coupons`, `toggle`, `DELETE`).
 
-### 6. `COUPONS` (Promo Code Management)
-- **Create, Toggle & Delete:** Full coupon management (`GET/POST /api/manager/coupons`, `toggle`, `delete`) for deposit bonus campaigns.
+### 6. `SUPPORT`
+- View, reply to, and update status of customer support tickets (`GET/POST/PATCH /api/desk/support/tickets...`).
+
+### 7. `AUDIT`
+- View desk audit trail (`GET /api/desk/audit-logs`).
+- **Restriction:** Cannot access `/api/desk/security-logs` (`403 Super Admin role required`).

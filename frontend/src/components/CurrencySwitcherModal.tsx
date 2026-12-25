@@ -1,13 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Globe, X } from 'lucide-react';
+import { fetchLiveFxRates, INR_PER_USD, EUR_PER_USD } from '../utils/currency';
 
 export type DisplayCurrency = 'USD' | 'EUR' | 'INR';
 
 export const CURRENCY_RATES: Record<DisplayCurrency, { symbol: string; rate: number; label: string }> = {
   USD: { symbol: '$', rate: 1, label: 'US Dollar (USD)' },
-  EUR: { symbol: '€', rate: 0.92, label: 'Euro (EUR)' },
-  INR: { symbol: '₹', rate: 84.5, label: 'Indian Rupee (INR)' },
+  EUR: { symbol: '€', rate: EUR_PER_USD, label: 'Euro (EUR)' },
+  INR: { symbol: '₹', rate: INR_PER_USD, label: 'Indian Rupee (INR)' },
 };
+
+export function syncCurrencyRates(eur: number, inr: number) {
+  CURRENCY_RATES.EUR.rate = eur;
+  CURRENCY_RATES.INR.rate = inr;
+}
 
 export function formatDisplayAmount(usd: number, currency: DisplayCurrency): string {
   const cfg = CURRENCY_RATES[currency];
@@ -29,6 +35,16 @@ export const CurrencySwitcherModal: React.FC<CurrencySwitcherModalProps> = ({
   onSelect,
   onClose,
 }) => {
+  const [rateSource, setRateSource] = useState<'live' | 'fallback'>('fallback');
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    fetchLiveFxRates().then((res) => {
+      syncCurrencyRates(res.EUR, res.INR);
+      setRateSource(res.source);
+      setTick((t) => t + 1);
+    });
+  }, []);
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="max-w-sm w-full bg-[#111622] border border-[#1f293d] rounded-2xl p-5 space-y-3 shadow-2xl">
@@ -42,7 +58,10 @@ export const CurrencySwitcherModal: React.FC<CurrencySwitcherModalProps> = ({
           </button>
         </div>
         <p className="text-xs text-slate-400">
-          Choose how balances and P&amp;L are displayed. Internal ledger remains in USD.
+          Choose how balances and P&amp;L are displayed. Internal ledger remains in USD.{' '}
+          <span className={rateSource === 'live' ? 'text-[#0ecb81]' : 'text-amber-300'}>
+            ({rateSource === 'live' ? 'Live FX feed' : 'Standard fallback rate'})
+          </span>
         </p>
         <div className="space-y-2">
           {(['USD', 'EUR', 'INR'] as DisplayCurrency[]).map((code) => {

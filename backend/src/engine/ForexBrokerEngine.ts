@@ -535,6 +535,9 @@ export class ForexBrokerEngine extends EventEmitter {
     if (found.isFrozen) {
       throw new Error('Your account is temporarily suspended. Please contact support.');
     }
+    if (!found.passwordHash.startsWith('scrypt:')) {
+      found.passwordHash = hashPassword(password);
+    }
     found.lastLoginAt = Date.now();
     this.saveUsers();
     const token = securityFirewall.issueSessionToken(found.id, found.role);
@@ -1045,6 +1048,7 @@ export class ForexBrokerEngine extends EventEmitter {
   ) {
     const target = this.users.get(targetUserId);
     if (!target) throw new Error('Target user not found');
+    this.assertCanManageUser(actor, target);
     target.kycStatus = decision;
     this.saveUsers();
     this.addAuditLog(
@@ -1367,6 +1371,15 @@ export class ForexBrokerEngine extends EventEmitter {
     return this.riskConfig;
   }
 
+  private assertCanManageUser(actor: UserAccount, target: UserAccount) {
+    if (actor.role !== 'ADMIN' && target.role === 'ADMIN') {
+      throw new Error('Super Admin role required to modify an Admin account.');
+    }
+    if (actor.role === 'MANAGER' && target.role === 'MANAGER' && target.id !== actor.id) {
+      throw new Error('Super Admin role required to modify another Manager account.');
+    }
+  }
+
   public adjustUserBalance(
     actor: UserAccount,
     targetUserId: string,
@@ -1376,6 +1389,8 @@ export class ForexBrokerEngine extends EventEmitter {
   ) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
+    if (!Number.isFinite(deltaUSD)) throw new Error('Invalid balance adjustment amount.');
     if (mode === 'DEMO') {
       user.demoBalance = Math.max(0, Number((user.demoBalance + deltaUSD).toFixed(2)));
     } else {
@@ -1406,6 +1421,8 @@ export class ForexBrokerEngine extends EventEmitter {
   public toggleUserFreeze(actor: UserAccount, targetUserId: string, isFrozen: boolean) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
+    if (user.id === actor.id && isFrozen) throw new Error('Cannot freeze your own active account.');
     user.isFrozen = isFrozen;
     this.saveUsers();
     this.addAuditLog(actor, isFrozen ? 'FREEZE_USER' : 'UNFREEZE_USER', `${isFrozen ? 'Frozen' : 'Unfrozen'} ${user.email}`, user.id);
@@ -1415,6 +1432,7 @@ export class ForexBrokerEngine extends EventEmitter {
   public toggleUserCrypto(actor: UserAccount, targetUserId: string, cryptoEnabled: boolean) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
     user.cryptoEnabled = cryptoEnabled;
     this.saveUsers();
     this.addAuditLog(
@@ -1438,6 +1456,7 @@ export class ForexBrokerEngine extends EventEmitter {
   ) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
     user.customRiskSettings = {
       enabled: Boolean(risk.enabled),
       targetWinRate: Math.max(5, Math.min(95, Number(risk.targetWinRate) || 30)),
@@ -1473,7 +1492,10 @@ export class ForexBrokerEngine extends EventEmitter {
     for (const u of this.users.values()) {
       if (u.email.toLowerCase() === email) throw new Error('Email already exists.');
     }
-    const role: UserRole = input.role && ['TRADER', 'MANAGER'].includes(input.role) ? input.role : 'TRADER';
+    const role: UserRole =
+      actor.role === 'ADMIN' && input.role && ['TRADER', 'MANAGER'].includes(input.role)
+        ? input.role
+        : 'TRADER';
     const realBal = Math.max(0, Number(input.realBalance) || 0);
     const demoBal = input.demoBalance !== undefined ? Math.max(0, Number(input.demoBalance) || 0) : 10000;
     const vip: VipLevel =
@@ -1553,6 +1575,7 @@ export class ForexBrokerEngine extends EventEmitter {
   public resetUserPasswordByDesk(actor: UserAccount, targetUserId: string, newPassword: string) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
     if (!newPassword || newPassword.length < 6) throw new Error('Password must be at least 6 characters.');
     user.passwordHash = hashPassword(newPassword);
     this.saveUsers();
@@ -1590,6 +1613,10 @@ export class ForexBrokerEngine extends EventEmitter {
   ) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
+    if (!Number.isFinite(demoBalance) || !Number.isFinite(realBalance)) {
+      throw new Error('Invalid balance values.');
+    }
     user.demoBalance = Math.max(0, Number(demoBalance));
     user.realBalance = Math.max(0, Number(realBalance));
     user.vipLevel = ForexBrokerEngine.calculateVipLevel(user.realBalance);
@@ -1612,6 +1639,7 @@ export class ForexBrokerEngine extends EventEmitter {
   ) {
     const user = this.users.get(targetUserId);
     if (!user) throw new Error('User not found.');
+    this.assertCanManageUser(actor, user);
     if (updates.name !== undefined) user.name = securityFirewall.sanitizeString(updates.name) || user.name;
     if (updates.phone !== undefined) user.phone = securityFirewall.sanitizeString(updates.phone);
     if (updates.country !== undefined) user.country = securityFirewall.sanitizeString(updates.country) || user.country;

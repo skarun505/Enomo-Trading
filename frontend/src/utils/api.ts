@@ -16,14 +16,32 @@ export function setStoredToken(token: string | null) {
   else localStorage.removeItem(key);
 }
 
+const IDEMPOTENT_POST_PATHS = new Set(['/api/orders', '/api/wallet/deposit', '/api/wallet/withdraw']);
+
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export async function apiFetch<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
+  const method = (options.method || 'GET').toUpperCase();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+  }
+  if (
+    method === 'POST' &&
+    IDEMPOTENT_POST_PATHS.has(path) &&
+    !headers['x-idempotency-key'] &&
+    !headers['X-Idempotency-Key']
+  ) {
+    headers['x-idempotency-key'] = createIdempotencyKey();
   }
 
   let res = await fetch(path, { ...options, headers });

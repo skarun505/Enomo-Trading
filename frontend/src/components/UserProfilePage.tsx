@@ -41,6 +41,19 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
   const isDesk = user.role === 'MANAGER' || user.role === 'ADMIN';
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [installMsg, setInstallMsg] = useState<string | null>(null);
+  const [refCopied, setRefCopied] = useState(false);
+
+  const referralCode = `ENOM-${user.id.slice(-6).toUpperCase()}`;
+  const referralLink =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/?ref=${referralCode}`
+      : `https://enomoforex.com/?ref=${referralCode}`;
+
+  const copyReferral = () => {
+    navigator.clipboard?.writeText(referralLink).catch(() => {});
+    setRefCopied(true);
+    setTimeout(() => setRefCopied(false), 2000);
+  };
 
   useEffect(() => {
     const handler = (e: any) => {
@@ -153,6 +166,31 @@ export const UserProfilePage: React.FC<UserProfilePageProps> = ({
               <div className="text-[10px] text-slate-400">Ledger &amp; Status</div>
             </div>
           </button>
+        </div>
+
+        {/* Referral / IB Partner Card */}
+        <div className="bg-[#121824] border border-[#1f293a] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold text-white">Refer &amp; Earn (IB Partner Program)</div>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Share your partner link to invite traders. Code:{' '}
+              <strong className="font-mono text-blue-400">{referralCode}</strong>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              readOnly
+              value={referralLink}
+              className="px-2.5 py-1.5 rounded-lg bg-[#0b0f17] border border-[#243047] text-[11px] font-mono text-slate-300 w-52 sm:w-64"
+            />
+            <button
+              type="button"
+              onClick={copyReferral}
+              className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold"
+            >
+              {refCopied ? 'Copied!' : 'Copy Link'}
+            </button>
+          </div>
         </div>
 
         {/* Menu List */}

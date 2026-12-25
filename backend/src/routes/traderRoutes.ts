@@ -145,6 +145,11 @@ export function createTraderRoutes(broker: ForexBrokerEngine, requireAuth: any):
 
   router.post('/wallet/withdraw', requireAuth, (req, res) => {
     try {
+      const idem = req.headers['x-idempotency-key'] as string | undefined;
+      if (!securityFirewall.claimIdempotencyKey(idem)) {
+        res.status(409).json({ error: 'Duplicate withdrawal submission ignored.' });
+        return;
+      }
       const user: UserAccount = (req as any).user;
       res.json({ transaction: broker.requestWithdrawal(user.id, req.body) });
     } catch (e: any) {

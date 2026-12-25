@@ -82,6 +82,10 @@ export function createAuthRoutes(
   });
 
   router.post('/register', rateLimiter, (req, res) => {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DIRECT_REGISTER !== 'true') {
+      res.status(403).json({ error: 'Direct registration is disabled. Please verify your email with OTP.' });
+      return;
+    }
     try {
       res.json(broker.register(req.body));
     } catch (e: any) {

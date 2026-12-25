@@ -15,11 +15,17 @@ class SecurityFirewall {
   private securityLogs: SecurityAuditEntry[] = [];
 
   private getSecret(): string {
-    return (
-      process.env.SESSION_SECRET ||
-      process.env.JWT_SECRET ||
-      'enomo-fx-default-dev-secret-change-in-prod'
-    );
+    const secret = process.env.SESSION_SECRET || process.env.JWT_SECRET;
+    if (secret) return secret;
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('SESSION_SECRET (or JWT_SECRET) must be set in production.');
+    }
+    return 'enomo-fx-default-dev-secret-change-in-prod';
+  }
+
+  private getTokenTtlMs(): number {
+    const days = Number(process.env.SESSION_TTL_DAYS || 7);
+    return Math.max(1, Number.isFinite(days) ? days : 7) * 24 * 60 * 60 * 1000;
   }
 
   public securityHeaders() {
@@ -36,6 +42,16 @@ class SecurityFirewall {
       standardHeaders: true,
       legacyHeaders: false,
       message: { error: 'Too many authentication attempts. Please wait a minute.' },
+    });
+  }
+
+  public keepAliveRateLimiter() {
+    return rateLimit({
+      windowMs: 60 * 1000,
+      max: 6,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many keepalive requests. Please wait a minute.' },
     });
   }
 
@@ -74,9 +90,11 @@ class SecurityFirewall {
       if (derived.length !== keyBuf.length) return false;
       return crypto.timingSafeEqual(derived, keyBuf);
     }
-    // Backward compatibility with legacy sha256 hashes
-    const legacy = crypto.createHash('sha256').update(password).digest('hex');
-    return legacy === storedHash;
+    // Backward compatibility with legacy sha256 hashes (constant-time compare)
+    const legacy = Buffer.from(crypto.createHash('sha256').update(password).digest('hex'));
+    const stored = Buffer.from(storedHash);
+    if (legacy.length !== stored.length) return false;
+    return crypto.timingSafeEqual(legacy, stored);
   }
 
   public issueSessionToken(userId: string, role: UserRole): string {
@@ -115,7 +133,8 @@ class SecurityFirewall {
     }
     try {
       const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-      if (!parsed?.userId || !parsed?.role) return null;
+      if (!parsed?.userId || !parsed?.role || typeof parsed?.iat !== 'number') return null;
+      if (Date.now() - parsed.iat > this.getTokenTtlMs()) return null;
       return parsed;
     } catch {
       return null;

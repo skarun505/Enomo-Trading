@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { HelpCircle, ShieldAlert, TrendingDown, TrendingUp } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, HelpCircle, ShieldAlert, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { AccountMetrics, ForexInstrument, OrderType, TickQuote, TradeSide } from '../types';
 import { apiFetch } from '../utils/api';
 
@@ -28,6 +28,78 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
   const [slPipsPreset, setSlPipsPreset] = useState<[number, number] | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [alertPriceInput, setAlertPriceInput] = useState('');
+  const [alertBanner, setAlertBanner] = useState<string | null>(null);
+  const [priceAlerts, setPriceAlerts] = useState<
+    Array<{ id: string; symbol: string; price: number; direction: 'ABOVE' | 'BELOW' }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem('enomo_price_alerts');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('enomo_price_alerts', JSON.stringify(priceAlerts));
+    } catch {
+      // ignore storage errors
+    }
+  }, [priceAlerts]);
+
+  useEffect(() => {
+    if (!quote) return;
+    const hit = priceAlerts.find(
+      (a) =>
+        a.symbol === quote.symbol &&
+        ((a.direction === 'ABOVE' && quote.bid >= a.price) ||
+          (a.direction === 'BELOW' && quote.bid <= a.price))
+    );
+    if (hit) {
+      const msg = `Price Alert: ${hit.symbol} hit ${hit.direction === 'ABOVE' ? '≥' : '≤'} ${hit.price.toFixed(instrument.digits)}`;
+      setAlertBanner(msg);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification('Enomo Forex Price Alert', { body: msg });
+      }
+      setPriceAlerts((prev) => prev.filter((a) => a.id !== hit.id));
+    }
+  }, [quote, priceAlerts, instrument.digits]);
+
+  const addPriceAlert = () => {
+    const target = Number(alertPriceInput);
+    if (!Number.isFinite(target) || target <= 0 || !quote) return;
+    const direction: 'ABOVE' | 'BELOW' = target >= quote.bid ? 'ABOVE' : 'BELOW';
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+    setPriceAlerts((prev) => [
+      { id: `al_${Date.now()}`, symbol: instrument.symbol, price: target, direction },
+      ...prev.slice(0, 9),
+    ]);
+    setAlertPriceInput('');
+  };
+
+  const applyRiskPercent = (riskPct: number) => {
+    const slPipsDist =
+      preview.slPips && Math.abs(preview.slPips) > 0
+        ? Math.abs(preview.slPips)
+        : slPipsPreset?.[0] || 20;
+    const pipValuePerLot =
+      instrument.base === 'USD'
+        ? (instrument.pipSize * instrument.contractSize) / Math.max(refPrice || 1, 0.0001)
+        : instrument.quote !== 'USD'
+        ? instrument.pipSize * instrument.contractSize * 1.27
+        : instrument.pipSize * instrument.contractSize;
+    const riskUSD = Math.max(0, metrics.equity * (riskPct / 100));
+    const calcLots = riskUSD / Math.max(slPipsDist * pipValuePerLot, 0.01);
+    const clamped = Math.min(instrument.maxLot, Math.max(instrument.minLot, Number(calcLots.toFixed(2))));
+    setLots(clamped.toFixed(2));
+    if (!sl) {
+      applyQuickSlTp(slPipsDist, slPipsDist * 2);
+    }
+  };
 
   const numericLots = Math.max(0, Number(lots) || 0);
   const effLeverage = Math.min(leverage, instrument.leverageMax);
@@ -330,6 +402,22 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
             +
           </button>
         </div>
+        <div className="flex items-center justify-between gap-1 pt-1.5">
+          <span className="text-[10px] text-slate-400">Size by Risk %:</span>
+          <div className="flex gap-1">
+            {[0.5, 1, 2].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                onClick={() => applyRiskPercent(pct)}
+                className="px-2 py-0.5 rounded bg-[#182136] hover:bg-blue-600/30 border border-[#243047] text-[10px] text-blue-300 font-semibold"
+                title={`Auto-calculate lot size risking ${pct}% of equity`}
+              >
+                {pct}%
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* SL / TP */}
@@ -508,6 +596,63 @@ export const OrderTicket: React.FC<OrderTicketProps> = ({
           {submitting ? 'Sending Order...' : `Place ${pendingType.replace('_', ' ')}`}
         </button>
       )}
+
+      {/* Price Alerts */}
+      <div className="pt-2 border-t border-[#1f293d] space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+            <Bell className="w-3.5 h-3.5 text-amber-400" /> Price Alert ({instrument.symbol})
+          </span>
+        </div>
+        {alertBanner && (
+          <div className="p-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[11px] text-amber-300 flex items-center justify-between gap-2">
+            <span>{alertBanner}</span>
+            <button type="button" onClick={() => setAlertBanner(null)} className="hover:text-white">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+        <div className="flex gap-1.5">
+          <input
+            type="number"
+            step={instrument.pipSize}
+            value={alertPriceInput}
+            onChange={(e) => setAlertPriceInput(e.target.value)}
+            placeholder={quote ? quote.bid.toFixed(instrument.digits) : 'Target price'}
+            className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0b0e14] border border-[#243047] text-xs font-mono text-white"
+          />
+          <button
+            type="button"
+            onClick={addPriceAlert}
+            className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/30 hover:bg-amber-500/30 text-amber-300 text-[11px] font-semibold"
+          >
+            Set Alert
+          </button>
+        </div>
+        {priceAlerts.filter((a) => a.symbol === instrument.symbol).length > 0 && (
+          <div className="space-y-1">
+            {priceAlerts
+              .filter((a) => a.symbol === instrument.symbol)
+              .map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between px-2 py-1 rounded bg-[#0b0e14] border border-[#1f293d] text-[10px] text-slate-300"
+                >
+                  <span className="font-mono">
+                    {a.direction === 'ABOVE' ? '≥' : '≤'} {a.price.toFixed(instrument.digits)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPriceAlerts((prev) => prev.filter((x) => x.id !== a.id))}
+                    className="text-slate-500 hover:text-rose-400"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
     </form>
   );
 };
